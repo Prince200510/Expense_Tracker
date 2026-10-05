@@ -37,7 +37,9 @@ const DesktopView = ({ allTransactions, analytics, transactions, timeFilter, set
     const daysInMonth = new Date(activeDate.getFullYear(), activeDate.getMonth() + 1, 0).getDate();
     const isCurrentMonth = today.getMonth() === activeDate.getMonth() && today.getFullYear() === activeDate.getFullYear();
     const daysLeft = isCurrentMonth ? (daysInMonth - today.getDate() || 1) : 0;
-    const safeMargin = (budgetCap / daysInMonth).toFixed(0);
+    const safeMargin = (budgetCap / 30).toFixed(0);
+    const todaySpend = transactions.filter(t => t.type === 'debit' && t.date === today.toLocaleDateString('en-GB')).reduce((sum, t) => sum + Number(t.amount || 0), 0);
+    const isOverSafeMargin = todaySpend >= Number(safeMargin);
     const receiptsCount = currentMonthTransactions.filter(t => t.type === 'credit').length;
     const currentBurn = (outflowNum / (isCurrentMonth ? (today.getDate() || 1) : daysInMonth)).toFixed(0);
     const outflowProgress = inflowNum > 0 ? ((outflowNum / inflowNum) * 100).toFixed(1) : 0;
@@ -166,7 +168,7 @@ const DesktopView = ({ allTransactions, analytics, transactions, timeFilter, set
 
 <div className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
 <div className="flex items-center justify-between text-outline">
-<span className="font-label-caps text-label-caps text-on-surface-variant uppercase">Total Net Worth</span>
+<span className="font-label-caps text-label-caps text-on-surface-variant uppercase">Total Balance</span>
 <span className="material-symbols-outlined text-[16px] text-secondary">account_balance_wallet</span>
 </div>
 <div className="mt-space-xs">
@@ -186,7 +188,7 @@ const DesktopView = ({ allTransactions, analytics, transactions, timeFilter, set
 
 <div className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
 <div className="flex items-center justify-between text-outline">
-<span className="font-label-caps text-label-caps text-on-surface-variant uppercase">{monthNames[currentMonthIndex]} Total Inflow</span>
+<span className="font-label-caps text-label-caps text-on-surface-variant uppercase">{monthNames[currentMonthIndex]} Income</span>
 <span className="material-symbols-outlined text-[16px] text-on-tertiary-container">arrow_downward_alt</span>
 </div>
 <div className="mt-space-xs">
@@ -206,7 +208,7 @@ const DesktopView = ({ allTransactions, analytics, transactions, timeFilter, set
 
 <div className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
 <div className="flex items-center justify-between text-outline">
-<span className="font-label-caps text-label-caps text-on-surface-variant uppercase">{monthNames[currentMonthIndex]} Outflow</span>
+<span className="font-label-caps text-label-caps text-on-surface-variant uppercase">{monthNames[currentMonthIndex]} Expenses</span>
 <span className="material-symbols-outlined text-[16px] text-error">trending_down</span>
 </div>
 <div className="mt-space-xs">
@@ -219,14 +221,14 @@ const DesktopView = ({ allTransactions, analytics, transactions, timeFilter, set
 </div>
 </div>
 <div className="mt-2 pt-1 flex items-center justify-between text-outline font-label-sm text-[10px]">
-<span>Today: ₹{transactions.filter(t => t.type === 'debit' && t.date === today.toLocaleDateString('en-GB')).reduce((sum, t) => sum + Number(t.amount || 0), 0)} ({today.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})</span>
+<span className={isOverSafeMargin ? "text-error font-medium" : ""}>Today: ₹{todaySpend} ({today.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})</span>
 <span>{daysLeft}d left</span>
 </div>
 </div>
 
 <div className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
 <div className="flex items-center justify-between text-outline">
-<span className="font-label-caps text-label-caps text-on-surface-variant uppercase">Net Cash Surplus</span>
+<span className="font-label-caps text-label-caps text-on-surface-variant uppercase">Net Savings</span>
 <span className="material-symbols-outlined text-[16px] text-secondary">savings</span>
 </div>
 <div className="mt-space-xs">
@@ -246,7 +248,7 @@ const DesktopView = ({ allTransactions, analytics, transactions, timeFilter, set
 
 <div className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
 <div className="flex items-center justify-between text-outline">
-<span className="font-label-caps text-label-caps text-on-surface-variant uppercase">Savings Velocity</span>
+<span className="font-label-caps text-label-caps text-on-surface-variant uppercase">Savings Rate</span>
 <span className="material-symbols-outlined text-[16px] text-secondary-container">speed</span>
 </div>
 <div className="mt-space-xs">
@@ -266,7 +268,7 @@ const DesktopView = ({ allTransactions, analytics, transactions, timeFilter, set
 
 <div className="bg-surface-container-lowest p-space-md rounded-xl shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between">
 <div className="flex items-center justify-between text-outline">
-<span className="font-label-caps text-label-caps text-on-surface-variant uppercase">Unallocated Buffer</span>
+<span className="font-label-caps text-label-caps text-on-surface-variant uppercase">Remaining Budget</span>
 <span className="material-symbols-outlined text-[16px] text-outline">donut_large</span>
 </div>
 <div className="mt-space-xs">
@@ -276,9 +278,9 @@ const DesktopView = ({ allTransactions, analytics, transactions, timeFilter, set
 <span className="text-on-surface font-semibold">{spentPercent}% spent</span>
 </div>
 </div>
-<div className="mt-2 pt-1 flex items-center justify-between text-outline font-label-sm text-[10px]">
-<span className="text-on-tertiary-container font-medium">Safe Margin</span>
-<span>₹{safeMargin}/day max</span>
+<div className="mt-2 pt-1 flex items-center justify-between font-label-sm text-[10px]">
+<span className={isOverSafeMargin ? "text-error font-bold" : "text-on-tertiary-container font-medium"}>Safe Margin</span>
+<span className={isOverSafeMargin ? "text-error font-bold" : "text-outline"}>₹{safeMargin}/day max</span>
 </div>
 </div>
 </div>
@@ -290,8 +292,8 @@ const DesktopView = ({ allTransactions, analytics, transactions, timeFilter, set
 <div>
 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm pb-space-sm">
 <div>
-<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider block">Cash Flow</span>
-<h2 className="font-headline-md text-headline-md text-on-surface">Income vs Expense Cash Flow Run</h2>
+<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider block">Cash Flow Overview</span>
+<h2 className="font-headline-md text-headline-md text-on-surface">Income vs Expenses</h2>
 </div>
 
 <div className="flex items-center bg-surface-container-low p-0.5 rounded">
@@ -311,21 +313,21 @@ const DesktopView = ({ allTransactions, analytics, transactions, timeFilter, set
 <div className="flex items-center gap-2">
 <span className="w-3 h-3 rounded-sm bg-on-tertiary-container"></span>
 <div>
-<span className="font-label-caps text-[10px] text-outline uppercase block">Current Inflow</span>
+<span className="font-label-caps text-[10px] text-outline uppercase block">Income</span>
 <span className="font-numeric-table text-body-lg font-semibold text-on-surface">₹{inflow}</span>
 </div>
 </div>
 <div className="flex items-center gap-2">
 <span className="w-3 h-3 rounded-sm bg-error"></span>
 <div>
-<span className="font-label-caps text-[10px] text-outline uppercase block">Current Outflow</span>
+<span className="font-label-caps text-[10px] text-outline uppercase block">Expenses</span>
 <span className="font-numeric-table text-body-lg font-semibold text-on-surface">₹{outflow}</span>
 </div>
 </div>
 <div className="flex items-center gap-2">
 <span className="w-3 h-3 rounded-sm bg-secondary"></span>
 <div>
-<span className="font-label-caps text-[10px] text-outline uppercase block">Net Retained Surplus</span>
+<span className="font-label-caps text-[10px] text-outline uppercase block">Net Savings</span>
 <span className="font-numeric-table text-body-lg font-semibold text-secondary">₹{surplus}</span>
 </div>
 </div>
@@ -385,8 +387,8 @@ const DesktopView = ({ allTransactions, analytics, transactions, timeFilter, set
 <div>
 <div className="flex items-center justify-between pb-space-xs">
 <div>
-<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider block">Capital Breakdown</span>
-<h2 className="font-headline-md text-headline-md text-on-surface">Category Spending Distribution</h2>
+<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider block">Where Your Money Goes</span>
+<h2 className="font-headline-md text-headline-md text-on-surface">Spending by Category</h2>
 </div>
 <span className="font-label-sm text-label-sm text-outline font-numeric-table">₹{outflow}</span>
 </div>

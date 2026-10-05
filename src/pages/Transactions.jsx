@@ -13,6 +13,7 @@ const Transactions = () => {
     const today = new Date();
     const currentMonth = today.toLocaleString('default', { month: 'short' });
     const currentYear = today.getFullYear();
+    const [selectedYear, setSelectedYear] = useState(currentYear);
     const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
     const dateRangeStr = `01 ${currentMonth} ${currentYear} - ${daysInMonth} ${currentMonth} ${currentYear}`;
 
@@ -40,10 +41,28 @@ const Transactions = () => {
         const unsubscribe = onValue(expenseDataRef, (snapshot) => {
             if (snapshot.exists()) {
                 const data = snapshot.val();
-                const expenseList = Object.keys(data).map(key => ({
+                let expenseList = Object.keys(data).map(key => ({
                     id: key,
                     ...data[key]
                 }));
+                
+                expenseList.sort((a, b) => {
+                    const dateA = a.date ? parseTxDate(a.date) : new Date(0);
+                    const dateB = b.date ? parseTxDate(b.date) : new Date(0);
+                    return dateA - dateB;
+                });
+                
+                let currentBal = 0;
+                expenseList.forEach(tx => {
+                    const amt = Number(tx.amount || 0);
+                    if (tx.type === 'credit') {
+                        currentBal += amt;
+                    } else {
+                        currentBal -= amt;
+                    }
+                    tx.runningBalance = currentBal;
+                });
+
                 setTransactions(expenseList.reverse());
             } else {
                 setTransactions([]);
@@ -52,14 +71,22 @@ const Transactions = () => {
         return () => unsubscribe();
     }, []);
 
-    const totalInflow = transactions.filter(t => t.type === 'credit').reduce((sum, t) => sum + Number(t.amount || 0), 0);
-    const totalOutflow = transactions.filter(t => t.type === 'debit').reduce((sum, t) => sum + Number(t.amount || 0), 0);
+    const yearTransactions = useMemo(() => {
+        return transactions.filter(tx => {
+            if (!tx.date) return false;
+            const txDate = parseTxDate(tx.date);
+            return txDate.getFullYear() === selectedYear;
+        });
+    }, [transactions, selectedYear]);
+
+    const totalInflow = yearTransactions.filter(t => t.type === 'credit').reduce((sum, t) => sum + Number(t.amount || 0), 0);
+    const totalOutflow = yearTransactions.filter(t => t.type === 'debit').reduce((sum, t) => sum + Number(t.amount || 0), 0);
     const surplus = totalInflow - totalOutflow;
-    const depositsCount = transactions.filter(t => t.type === 'credit').length;
-    const debitsCount = transactions.filter(t => t.type === 'debit').length;
+    const depositsCount = yearTransactions.filter(t => t.type === 'credit').length;
+    const debitsCount = yearTransactions.filter(t => t.type === 'debit').length;
 
     const filteredTransactions = useMemo(() => {
-        let filtered = transactions;
+        let filtered = yearTransactions;
         if (activeTab === 'Income') filtered = filtered.filter(t => t.type === 'credit');
         if (activeTab === 'Expenses') filtered = filtered.filter(t => t.type === 'debit');
         if (activeTab === 'Transfers') filtered = filtered.filter(t => false); // assuming no transfers for now
@@ -117,11 +144,11 @@ const Transactions = () => {
 <div className="flex flex-wrap items-center justify-between gap-gutter">
 <div className="flex flex-col">
 <div className="flex items-center gap-space-sm">
-<h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">Transaction Ledger &amp; General Journal</h1>
-<span className="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm font-semibold tracking-wide uppercase">Audit Validated</span>
+<h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">Transactions</h1>
+<span className="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm font-semibold tracking-wide uppercase">Verified</span>
 </div>
 <p className="font-body-sm text-body-sm text-outline mt-0.5 flex items-center gap-1.5">
-<span>Total {transactions.length} entries</span>
+<span>Total {yearTransactions.length} entries in {selectedYear}</span>
 </p>
 </div>
 {/* Institutional Action Buttons */}
@@ -144,7 +171,7 @@ const Transactions = () => {
 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter pt-space-xs">
 <div className="bg-surface-container-low p-space-sm rounded-lg flex items-center justify-between">
 <div className="flex flex-col">
-<span className="font-label-caps text-label-caps uppercase text-outline">Total Fiscal Inflow</span>
+<span className="font-label-caps text-label-caps uppercase text-outline">Total Income</span>
 <span className="font-numeric-metric text-numeric-metric text-on-surface mt-0.5 tracking-tight font-semibold">₹ {totalInflow.toLocaleString()}</span>
 </div>
 <div className="flex flex-col items-end">
@@ -154,7 +181,7 @@ const Transactions = () => {
 </div>
 <div className="bg-surface-container-low p-space-sm rounded-lg flex items-center justify-between">
 <div className="flex flex-col">
-<span className="font-label-caps text-label-caps uppercase text-outline">Total Fiscal Outflow</span>
+<span className="font-label-caps text-label-caps uppercase text-outline">Total Expenses</span>
 <span className="font-numeric-metric text-numeric-metric text-error mt-0.5 tracking-tight font-semibold">₹ {totalOutflow.toLocaleString()}</span>
 </div>
 <div className="flex flex-col items-end">
@@ -164,22 +191,22 @@ const Transactions = () => {
 </div>
 <div className="bg-surface-container-low p-space-sm rounded-lg flex items-center justify-between">
 <div className="flex flex-col">
-<span className="font-label-caps text-label-caps uppercase text-outline">Net Realized Surplus</span>
+<span className="font-label-caps text-label-caps uppercase text-outline">Net Savings</span>
 <span className="font-numeric-metric text-numeric-metric text-on-tertiary-container mt-0.5 tracking-tight font-semibold">+₹ {surplus.toLocaleString()}</span>
 </div>
 <div className="flex flex-col items-end">
 
-<span className="font-label-sm text-label-sm text-outline mt-1">Liquidity High</span>
+<span className="font-label-sm text-label-sm text-outline mt-1">Healthy</span>
 </div>
 </div>
 <div className="bg-surface-container-low p-space-sm rounded-lg flex items-center justify-between">
 <div className="flex flex-col">
-<span className="font-label-caps text-label-caps uppercase text-outline">Audit / Uncategorized</span>
+<span className="font-label-caps text-label-caps uppercase text-outline">Uncategorized</span>
 <span className="font-numeric-metric text-numeric-metric text-on-surface mt-0.5 tracking-tight font-semibold">0 <span className="text-body-md font-normal text-outline">Items</span></span>
 </div>
 <div className="flex flex-col items-end">
 <span className="px-2 py-0.5 rounded-full bg-surface-container-highest text-secondary font-label-sm text-label-sm font-semibold flex items-center gap-1">
-<span className="material-symbols-outlined text-[13px] text-secondary">check_circle</span> 100% Verified
+<span className="material-symbols-outlined text-[13px] text-secondary">check_circle</span> Verified
           </span>
 <span className="font-label-sm text-label-sm text-outline mt-1">Zero pending</span>
 </div>
@@ -208,8 +235,15 @@ const Transactions = () => {
 <span className="font-numeric-table font-medium truncate">{dateRangeStr}</span>
 </div>
 <div className="flex items-center gap-0.5">
-<button className="px-1.5 py-0.5 bg-surface-container-lowest rounded text-label-sm font-label-sm text-on-surface shadow-sm hover:bg-surface-container">{currentMonth}</button>
-<button className="px-1.5 py-0.5 rounded text-label-sm font-label-sm text-outline hover:text-on-surface">YTD</button>
+<select 
+    className="px-1.5 py-1 bg-surface-container-lowest rounded text-label-sm font-label-sm text-on-surface shadow-sm hover:bg-surface-container border-0 cursor-pointer outline-none"
+    value={selectedYear}
+    onChange={(e) => setSelectedYear(Number(e.target.value))}
+>
+    {[currentYear, currentYear - 1, currentYear - 2].map(y => (
+        <option key={y} value={y}>{y}</option>
+    ))}
+</select>
 </div>
 </div>
 {/* Sort Presets */}
@@ -229,10 +263,10 @@ const Transactions = () => {
 {/* Secondary Row: Ledger Segment Tabs & Quick Status Filters */}
 <div className="flex flex-wrap items-center justify-between gap-space-sm pt-space-xs">
 <div className="flex items-center gap-1 bg-surface-container-low p-0.5 rounded">
-    <button onClick={() => { setActiveTab('All'); setCurrentPage(1); }} className={`px-3 py-1 rounded font-label-caps text-label-caps font-semibold transition-colors ${activeTab === 'All' ? 'bg-primary text-on-primary shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`}>All Ledger ({transactions.length})</button>
+    <button onClick={() => { setActiveTab('All'); setCurrentPage(1); }} className={`px-3 py-1 rounded font-label-caps text-label-caps font-semibold transition-colors ${activeTab === 'All' ? 'bg-primary text-on-primary shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`}>All ({yearTransactions.length})</button>
     <button onClick={() => { setActiveTab('Income'); setCurrentPage(1); }} className={`px-3 py-1 rounded font-label-caps text-label-caps font-semibold transition-colors ${activeTab === 'Income' ? 'bg-primary text-on-primary shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`}>Income ({depositsCount})</button>
     <button onClick={() => { setActiveTab('Expenses'); setCurrentPage(1); }} className={`px-3 py-1 rounded font-label-caps text-label-caps font-semibold transition-colors ${activeTab === 'Expenses' ? 'bg-primary text-on-primary shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`}>Expenses ({debitsCount})</button>
-    <button onClick={() => { setActiveTab('Transfers'); setCurrentPage(1); }} className={`px-3 py-1 rounded font-label-caps text-label-caps font-semibold transition-colors ${activeTab === 'Transfers' ? 'bg-primary text-on-primary shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`}>Transfers &amp; Sweeps (0)</button>
+    <button onClick={() => { setActiveTab('Transfers'); setCurrentPage(1); }} className={`px-3 py-1 rounded font-label-caps text-label-caps font-semibold transition-colors ${activeTab === 'Transfers' ? 'bg-primary text-on-primary shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`}>Transfers (0)</button>
 </div>
 {/* Active Filter Badges & Reset Trigger */}
 <div className="flex items-center gap-2">
@@ -256,8 +290,8 @@ const Transactions = () => {
 <span className="font-medium">{selectedIds.size} of {paginatedTransactions.length} Selected in Page</span>
 </div>
 <div className="flex items-center gap-space-md font-label-sm text-label-sm text-outline">
-<span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-on-tertiary-container"></span> Real-time ERP Synced</span>
-<span>Ledger Currency: INR (₹)</span>
+<span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-on-tertiary-container"></span> Synced to Cloud</span>
+<span>Currency: INR (₹)</span>
 </div>
 </div>
 {/* Main Ledger Table */}
@@ -273,10 +307,10 @@ const Transactions = () => {
         onChange={handleSelectAll}
     />
 </th>
-<th className="px-space-sm py-2 font-semibold">Date &amp; Stamp</th>
-<th className="px-space-md py-2 font-semibold">Merchant / Counterparty</th>
+<th className="px-space-sm py-2 font-semibold">Date</th>
+<th className="px-space-md py-2 font-semibold">Title / Merchant</th>
 <th className="px-space-sm py-2 font-semibold">Category</th>
-<th className="px-space-sm py-2 font-semibold">Account / Source</th>
+<th className="px-space-sm py-2 font-semibold">Payment Method</th>
 <th className="px-space-sm py-2 font-semibold">Status</th>
 <th className="px-space-md py-2 font-semibold text-right">Amount (₹)</th>
 <th className="px-space-sm py-2 font-semibold text-center w-24">Actions</th>
@@ -325,8 +359,15 @@ const Transactions = () => {
                                     <td className="px-space-sm whitespace-nowrap">
                                         <span className="px-2 py-0.5 rounded bg-surface-variant text-on-tertiary-container font-label-sm text-label-sm font-medium">Cleared</span>
                                     </td>
-                                    <td className={`px-space-md whitespace-nowrap text-right font-numeric-table text-body-md font-semibold ${tx.type === 'credit' ? 'text-on-tertiary-container' : 'text-error'}`}>
-                                        {tx.type === 'credit' ? '+' : '-'}₹ {Number(tx.amount || 0).toLocaleString()}
+                                    <td className="px-space-md whitespace-nowrap text-right">
+                                        <div className="flex flex-col items-end justify-center font-numeric-table">
+                                            <span className={`text-body-md font-semibold ${tx.type === 'credit' ? 'text-on-tertiary-container' : 'text-error'}`}>
+                                                {tx.type === 'credit' ? '+' : '-'}₹ {Number(tx.amount || 0).toLocaleString()}
+                                            </span>
+                                            <span className="text-[10px] text-outline mt-0.5 font-medium">
+                                                Bal: ₹{Number(tx.runningBalance || 0).toLocaleString()}
+                                            </span>
+                                        </div>
                                     </td>
                                     <td className="px-space-sm whitespace-nowrap text-center">
                                         <div className="flex items-center justify-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">

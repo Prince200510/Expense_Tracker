@@ -10,6 +10,7 @@ const Budgets = () => {
     const [dateFilterType, setDateFilterType] = useState('current');
     const [customStartDate, setCustomStartDate] = useState('');
     const [customEndDate, setCustomEndDate] = useState('');
+    const [newCategory, setNewCategory] = useState('');
     
     useEffect(() => {
         const budgetRef = ref(database, 'budget_allocations/');
@@ -111,7 +112,7 @@ const Budgets = () => {
         const allocated = budgetAllocations[cat] || 0;
         const remainingCat = Math.max(0, allocated - spentCat);
         const percent = ((spentCat / allocated) * 100).toFixed(1);
-        const isDeficit = spentCat > allocated;
+        const isOverBudget = spentCat > allocated;
         
         let statusClass = "bg-primary-container text-on-primary-container";
         let statusIcon = "check_circle";
@@ -135,7 +136,7 @@ const Budgets = () => {
             allocated,
             remaining: remainingCat,
             percent,
-            isDeficit,
+            isOverBudget,
             statusClass,
             statusIcon,
             statusText
@@ -155,7 +156,7 @@ const Budgets = () => {
 <span className="font-label-sm text-label-sm text-on-surface-variant font-numeric-table">CY-{currentYearStr}-M{currentMonthIndex + 1}</span>
 </div>
 <h1 className="font-headline-xl text-headline-xl text-on-surface tracking-tight font-semibold flex items-center gap-3">
-          Budget Performance &amp; Variance Analysis
+          Budget Overview
           <span className="px-2 py-0.5 bg-surface-container text-on-surface-variant rounded text-label-sm font-numeric-table font-medium">{computedDaysRemaining} Days Remaining</span>
 </h1>
 </div>
@@ -180,7 +181,7 @@ const Budgets = () => {
 </div>
 <button onClick={() => setIsBudgetModalOpen(true)} className="h-8 px-3 bg-surface-container-low hover:bg-surface-container text-on-surface rounded font-body-sm font-medium shadow-sm transition-colors flex items-center gap-1.5">
 <span className="material-symbols-outlined text-[16px] text-secondary">tune</span>
-<span>Adjust Allocations</span>
+<span>Adjust Budgets</span>
 </button>
 <button onClick={() => {
     if(envelopeCards.length === 0) {
@@ -207,11 +208,11 @@ const Budgets = () => {
     document.body.removeChild(link);
 }} className="h-8 px-3 bg-surface-container-low hover:bg-surface-container text-on-surface rounded font-body-sm font-medium shadow-sm transition-colors flex items-center gap-1.5">
 <span className="material-symbols-outlined text-[16px] text-outline">file_download</span>
-<span>Export Variance Sheet</span>
+<span>Export Budgets</span>
 </button>
-<button className="h-8 px-3.5 bg-primary text-on-primary hover:bg-on-primary-fixed-variant rounded font-body-sm font-medium shadow-sm transition-colors flex items-center gap-1.5">
+<button onClick={() => setIsBudgetModalOpen(true)} className="h-8 px-3.5 bg-primary text-on-primary hover:bg-on-primary-fixed-variant rounded font-body-sm font-medium shadow-sm transition-colors flex items-center gap-1.5">
 <span className="material-symbols-outlined text-[16px]">add_box</span>
-<span>+ Create Budget Envelope</span>
+<span>+ Add Budget</span>
 </button>
 </div>
 </div>
@@ -221,29 +222,29 @@ const Budgets = () => {
 <div className="p-space-md bg-surface rounded-lg shadow-sm flex flex-col justify-between relative overflow-hidden">
 <div className="absolute right-0 top-0 w-24 h-24 bg-surface-variant/20 rounded-full blur-2xl pointer-events-none"></div>
 <div className="flex items-center justify-between">
-<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider">Overall Monthly Cap</span>
+<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider">Total Budget</span>
 <span className="material-symbols-outlined text-[18px] text-outline">account_balance_wallet</span>
 </div>
 <div className="mt-2 flex items-baseline gap-2">
 <span className="font-numeric-metric text-numeric-metric font-bold text-on-surface tracking-tight">₹{pool.toLocaleString()}</span>
-<span className="font-label-sm text-label-sm text-outline font-numeric-table">TOTAL POOL</span>
+<span className="font-label-sm text-label-sm text-outline font-numeric-table">TOTAL</span>
 </div>
 <div className="mt-2 flex items-center justify-between text-body-sm text-on-surface-variant pt-2">
-<span>Target baseline</span>
-<span className="font-numeric-table font-medium text-on-surface">{envelopeCards.length} Active Envelopes</span>
+<span>Categories</span>
+<span className="font-numeric-table font-medium text-on-surface">{envelopeCards.length} Active</span>
 </div>
 </div>
 {/* KPI 2 */}
 <div className="p-space-md bg-surface rounded-lg shadow-sm flex flex-col justify-between relative overflow-hidden">
 <div className="flex items-center justify-between">
-<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider">Total Spent to Date</span>
-<span className="px-1.5 py-0.5 rounded bg-error-container text-on-error-container font-label-sm font-numeric-table font-semibold">{consumedPercent}% Consumed</span>
+<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider">Total Spent</span>
+<span className="px-1.5 py-0.5 rounded bg-error-container text-on-error-container font-label-sm font-numeric-table font-semibold">{consumedPercent}% Spent</span>
 </div>
 <div className="mt-2 flex items-baseline gap-2">
 <span className="font-numeric-metric text-numeric-metric font-bold text-on-surface tracking-tight">₹{spent.toLocaleString()}</span>
 <span className="font-label-sm text-label-sm text-outline font-numeric-table flex items-center gap-0.5">
 <span className="material-symbols-outlined text-[12px]">{consumedPercent > 100 ? 'warning' : 'check_circle'}</span>
-{consumedPercent > 100 ? 'Overspent' : 'On Track'}
+{consumedPercent > 100 ? 'Over Budget' : 'On Track'}
 </span>
 </div>
 <div className="mt-2 w-full bg-surface-container-high h-1.5 rounded-full overflow-hidden">
@@ -253,7 +254,7 @@ const Budgets = () => {
 {/* KPI 3 */}
 <div className="p-space-md bg-surface rounded-lg shadow-sm flex flex-col justify-between relative overflow-hidden">
 <div className="flex items-center justify-between">
-<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider">Safe Spending Runway</span>
+<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider">Remaining Budget</span>
 <span className="material-symbols-outlined text-[18px] text-on-tertiary-container">speed</span>
 </div>
 <div className="mt-2 flex items-baseline gap-2">
@@ -261,24 +262,24 @@ const Budgets = () => {
 <span className="font-label-sm text-label-sm text-on-tertiary-container font-numeric-table font-medium">REMAINING</span>
 </div>
 <div className="mt-2 flex items-center justify-between text-body-sm text-on-surface-variant pt-2">
-<span>Safe Burn Rate</span>
+<span>Daily Safe Limit</span>
 <span className="font-numeric-table font-semibold text-on-surface">₹{safeBurnRate.toFixed(0).toLocaleString()} / day</span>
 </div>
 </div>
 {/* KPI 4 */}
 <div className="p-space-md bg-surface rounded-lg shadow-sm flex flex-col justify-between relative overflow-hidden">
 <div className="flex items-center justify-between">
-<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider">Projected Month-End</span>
-<span className={`px-1.5 py-0.5 rounded font-label-sm font-numeric-table font-semibold ${projectedBuffer >= 0 ? "bg-tertiary-fixed text-on-tertiary-fixed" : "bg-error text-on-error"}`}>{projectedBuffer >= 0 ? '+' : '-'}₹{Math.abs(projectedBuffer).toLocaleString()} Buffer</span>
+<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider">Projected Spend</span>
+<span className={`px-1.5 py-0.5 rounded font-label-sm font-numeric-table font-semibold ${projectedBuffer >= 0 ? "bg-tertiary-fixed text-on-tertiary-fixed" : "bg-error text-on-error"}`}>{projectedBuffer >= 0 ? '+' : '-'}₹{Math.abs(projectedBuffer).toLocaleString()} {projectedBuffer >= 0 ? 'Saved' : 'Over'}</span>
 </div>
 <div className="mt-2 flex items-baseline gap-2">
 <span className="font-numeric-metric text-numeric-metric font-bold text-on-surface tracking-tight">₹{projectedMonthEnd.toLocaleString()}</span>
-<span className="font-label-sm text-label-sm text-on-tertiary-container font-numeric-table">{pool > 0 ? ((projectedMonthEnd / pool) * 100).toFixed(1) : 0}% of Cap</span>
+<span className="font-label-sm text-label-sm text-on-tertiary-container font-numeric-table">{pool > 0 ? ((projectedMonthEnd / pool) * 100).toFixed(1) : 0}% of Budget</span>
 </div>
 <div className="mt-2 flex items-center justify-between text-body-sm text-on-surface-variant pt-2">
-<span>Fiduciary Status</span>
+<span>Status</span>
 <span className={`font-numeric-table font-medium flex items-center gap-1 ${projectedBuffer >= 0 ? 'text-on-tertiary-container' : 'text-error'}`}>
-<span className={`w-1.5 h-1.5 rounded-full ${projectedBuffer >= 0 ? 'bg-on-tertiary-container' : 'bg-error'}`}></span> {projectedBuffer >= 0 ? 'Surplus Controlled' : 'Deficit Risk'}
+<span className={`w-1.5 h-1.5 rounded-full ${projectedBuffer >= 0 ? 'bg-on-tertiary-container' : 'bg-error'}`}></span> {projectedBuffer >= 0 ? 'On Track' : 'Over Budget'}
           </span>
 </div>
 </div>
@@ -290,8 +291,8 @@ const Budgets = () => {
 <div className="p-space-md bg-surface-container-lowest rounded-lg shadow-sm flex flex-col gap-space-sm">
 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
 <div className="flex items-center gap-2">
-<span className="font-label-caps text-label-caps uppercase text-outline">Envelope Distribution Status</span>
-<span className="text-body-sm font-body-sm text-on-surface-variant font-medium">(Categorical Envelope Variance)</span>
+<span className="font-label-caps text-label-caps uppercase text-outline">Category Budgets</span>
+<span className="text-body-sm font-body-sm text-on-surface-variant font-medium">(Spending by Category)</span>
 </div>
 </div>
 {/* Segmented Bar Visualization */}
@@ -307,9 +308,9 @@ const Budgets = () => {
 </div>
 <div className="flex justify-between text-label-sm text-outline font-numeric-table pt-1">
 <span>0%</span>
-<span>25% Cap (₹{(pool * 0.25).toLocaleString()})</span>
-<span>50% Cap (₹{(pool * 0.50).toLocaleString()})</span>
-<span>75% Cap (₹{(pool * 0.75).toLocaleString()})</span>
+<span>25% (₹{(pool * 0.25).toLocaleString()})</span>
+<span>50% (₹{(pool * 0.50).toLocaleString()})</span>
+<span>75% (₹{(pool * 0.75).toLocaleString()})</span>
 <span>100% (₹{pool.toLocaleString()})</span>
 </div>
 </div>
@@ -326,7 +327,7 @@ const Budgets = () => {
                     </div>
                     <div className="flex flex-col">
                         <span className="font-body-md text-body-md font-semibold text-on-surface">{env.category}</span>
-                        <span className="font-label-sm text-label-sm text-outline font-numeric-table tracking-wide uppercase">{env.id} • VARIABLE EXPENDITURE</span>
+                        <span className="font-label-sm text-label-sm text-outline font-numeric-table tracking-wide uppercase">{env.id} • CATEGORY</span>
                     </div>
                 </div>
                 <div className={`px-2 py-0.5 rounded font-label-sm font-numeric-table font-semibold flex items-center gap-1 ${env.statusClass}`}>
@@ -337,22 +338,22 @@ const Budgets = () => {
             
             <div className="flex items-end justify-between mt-2">
                 <div className="flex flex-col">
-                    <span className="font-label-sm text-label-sm text-outline font-semibold uppercase tracking-wider">Spent / Allocated</span>
+                    <span className="font-label-sm text-label-sm text-outline font-semibold uppercase tracking-wider">Spent / Budget</span>
                     <div className="flex items-baseline gap-1.5 mt-0.5">
-                        <span className={`font-headline-md text-headline-md font-semibold font-numeric-table tracking-tight ${env.isDeficit ? 'text-error' : 'text-on-surface'}`}>₹{env.spent.toLocaleString()}</span>
+                        <span className={`font-headline-md text-headline-md font-semibold font-numeric-table tracking-tight ${env.isOverBudget ? 'text-error' : 'text-on-surface'}`}>₹{env.spent.toLocaleString()}</span>
                         <span className="font-body-md text-body-md text-outline font-numeric-table">/ ₹{env.allocated.toLocaleString()}</span>
                     </div>
                 </div>
                 <div className="flex flex-col items-end">
-                    <span className="font-label-sm text-label-sm text-outline font-semibold uppercase tracking-wider">{env.isDeficit ? 'Deficit' : 'Remaining Runway'}</span>
-                    <span className={`font-body-lg text-body-lg font-semibold font-numeric-table tracking-tight mt-0.5 ${env.isDeficit ? 'text-error' : 'text-primary'}`}>
-                        {env.isDeficit ? '-' : ''}₹{env.isDeficit ? Math.abs(env.remaining).toLocaleString() : env.remaining.toLocaleString()}
+                    <span className="font-label-sm text-label-sm text-outline font-semibold uppercase tracking-wider">{env.isOverBudget ? 'Over Budget' : 'Remaining'}</span>
+                    <span className={`font-body-lg text-body-lg font-semibold font-numeric-table tracking-tight mt-0.5 ${env.isOverBudget ? 'text-error' : 'text-primary'}`}>
+                        {env.isOverBudget ? '-' : ''}₹{env.isOverBudget ? Math.abs(env.remaining).toLocaleString() : env.remaining.toLocaleString()}
                     </span>
                 </div>
             </div>
             
             <div className="w-full bg-surface-container h-1.5 rounded-full overflow-hidden mt-1">
-                <div className={`${env.isDeficit ? 'bg-error' : 'bg-primary'} h-full rounded-full`} style={{width: `${Math.min(env.percent, 100)}%`}}></div>
+                <div className={`${env.isOverBudget ? 'bg-error' : 'bg-primary'} h-full rounded-full`} style={{width: `${Math.min(env.percent, 100)}%`}}></div>
             </div>
         </div>
     ))}
@@ -390,6 +391,29 @@ const Budgets = () => {
                                     />
                                 </div>
                             ))}
+                            <div className="flex flex-col gap-1 mt-2 p-3 bg-surface-container-lowest rounded border border-outline-variant/30 border-dashed">
+                                <label className="font-label-sm text-sm uppercase text-outline tracking-wider font-semibold">Add New Category Budget</label>
+                                <div className="flex gap-2">
+                                    <input 
+                                        type="text"
+                                        value={newCategory}
+                                        onChange={(e) => setNewCategory(e.target.value)}
+                                        className="flex-1 h-10 px-3 bg-surface-container rounded border border-outline-variant/60 text-on-surface font-body-md focus:outline-none focus:border-secondary transition-colors"
+                                        placeholder="Category Name"
+                                    />
+                                    <button 
+                                        onClick={() => {
+                                            if (newCategory.trim()) {
+                                                setBudgetAllocations(prev => ({ ...prev, [newCategory.trim()]: 0 }));
+                                                setNewCategory('');
+                                            }
+                                        }}
+                                        className="px-3 h-10 rounded bg-secondary-container text-on-secondary-container font-body-md font-semibold"
+                                    >
+                                        Add
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                         <div className="flex justify-end gap-space-sm p-space-lg border-t border-outline-variant/30" style={{ padding: '1.5rem', display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid #ccc' }}>
                             <button onClick={() => setIsBudgetModalOpen(false)} className="px-4 h-10 rounded font-body-md font-medium text-on-surface hover:bg-surface-container transition-colors" style={{ padding: '8px 16px', borderRadius: '4px', border: 'none', backgroundColor: '#f5f5f5', cursor: 'pointer' }}>Cancel</button>
