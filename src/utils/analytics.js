@@ -26,16 +26,23 @@ export const calculateAnalytics = (transactions) => {
 
 export const parseTxDate = (dStr) => {
     if(!dStr) return new Date();
+    const currentYear = new Date().getFullYear();
+    
     if(dStr.includes('/')) {
         const [d, m, y] = dStr.split('/');
-        return new Date(y, m - 1, d);
+        return new Date(y || currentYear, m - 1, d);
     }
     if(dStr.includes('-')) {
         const parts = dStr.split('-');
         if(parts[0].length === 4) return new Date(dStr);
-        return new Date(parts[2], parts[1]-1, parts[0]);
+        return new Date(parts[2] || currentYear, parts[1]-1, parts[0]);
     }
-    return new Date(dStr);
+    
+    const parsed = new Date(dStr);
+    if (!isNaN(parsed) && !dStr.match(/\d{4}/)) {
+        parsed.setFullYear(currentYear);
+    }
+    return parsed;
 };
 
 export const filterTransactionsByPeriod = (transactions, period) => {

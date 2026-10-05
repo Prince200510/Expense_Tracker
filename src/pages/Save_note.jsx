@@ -6,18 +6,18 @@ import Swal from 'sweetalert2';
 import './note.css';
 
 const COLORS = [
-  '#ffffff', // Default white
-  '#f28b82', // Red
-  '#fbbc04', // Orange
-  '#fff475', // Yellow
-  '#ccff90', // Green
-  '#a7ffeb', // Teal
-  '#cbf0f8', // Blue
-  '#aecbfa', // Dark Blue
-  '#d7aefb', // Purple
-  '#fdcfe8', // Pink
-  '#e6c9a8', // Brown
-  '#e8eaed', // Gray
+  '#ffffff', 
+  '#f28b82',
+  '#fbbc04', 
+  '#fff475', 
+  '#ccff90', 
+  '#a7ffeb', 
+  '#cbf0f8', 
+  '#aecbfa', 
+  '#d7aefb', 
+  '#fdcfe8', 
+  '#e6c9a8', 
+  '#e8eaed', 
 ];
 
 const Save_note = () => {

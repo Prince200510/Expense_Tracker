@@ -2,11 +2,24 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { calculateAnalytics, parseTxDate } from '../../utils/analytics';
 
-const DesktopView = ({ analytics, transactions, timeFilter, setTimeFilter }) => {
-    const netWorth = analytics?.totalNetWorth?.toLocaleString() || '0';
-    const inflowNum = analytics?.totalInflow || 0;
-    const outflowNum = analytics?.totalOutflow || 0;
-    const surplusNum = analytics?.netSurplus || 0;
+const DesktopView = ({ allTransactions, analytics, transactions, timeFilter, setTimeFilter, selectedDate, setSelectedDate }) => {
+    const today = new Date();
+    const activeDate = selectedDate || today;
+
+    const allTimeAnalytics = calculateAnalytics(allTransactions || []);
+    const netWorth = allTimeAnalytics?.totalNetWorth?.toLocaleString() || '0';
+
+    const currentMonthTransactions = (allTransactions || []).filter(tx => {
+        if (!tx.date) return false;
+        const txDate = parseTxDate(tx.date);
+        return txDate.getMonth() === activeDate.getMonth() && txDate.getFullYear() === activeDate.getFullYear();
+    });
+
+    const currentMonthAnalytics = calculateAnalytics(currentMonthTransactions);
+
+    const inflowNum = currentMonthAnalytics?.totalInflow || 0;
+    const outflowNum = currentMonthAnalytics?.totalOutflow || 0;
+    const surplusNum = currentMonthAnalytics?.netSurplus || 0;
     
     const inflow = inflowNum.toLocaleString();
     const outflow = outflowNum.toLocaleString();
@@ -15,23 +28,23 @@ const DesktopView = ({ analytics, transactions, timeFilter, setTimeFilter }) => 
     const outflowPercent = inflowNum > 0 ? ((outflowNum / inflowNum) * 100).toFixed(1) : 0;
     const surplusPercent = inflowNum > 0 ? ((surplusNum / inflowNum) * 100).toFixed(1) : 0;
 
-    const savingsVelocity = analytics?.savingsVelocity || 0;
+    const savingsVelocity = currentMonthAnalytics?.savingsVelocity || 0;
     const budgetCap = 3000;
     const unallocatedBuffer = budgetCap - outflowNum;
     const spentPercent = ((outflowNum / budgetCap) * 100).toFixed(1);
 
     
-    const today = new Date();
-    const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-    const daysLeft = daysInMonth - today.getDate() || 1;
+    const daysInMonth = new Date(activeDate.getFullYear(), activeDate.getMonth() + 1, 0).getDate();
+    const isCurrentMonth = today.getMonth() === activeDate.getMonth() && today.getFullYear() === activeDate.getFullYear();
+    const daysLeft = isCurrentMonth ? (daysInMonth - today.getDate() || 1) : 0;
     const safeMargin = (budgetCap / daysInMonth).toFixed(0);
-    const receiptsCount = transactions.filter(t => t.type === 'credit').length;
-    const currentBurn = (outflowNum / (today.getDate() || 1)).toFixed(0);
+    const receiptsCount = currentMonthTransactions.filter(t => t.type === 'credit').length;
+    const currentBurn = (outflowNum / (isCurrentMonth ? (today.getDate() || 1) : daysInMonth)).toFixed(0);
     const outflowProgress = inflowNum > 0 ? ((outflowNum / inflowNum) * 100).toFixed(1) : 0;
     const efficiencyGrade = savingsVelocity > 70 ? 'A+' : savingsVelocity > 50 ? 'B' : 'C';
 
     const monthNames = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-    const currentMonthIndex = today.getMonth();
+    const currentMonthIndex = activeDate.getMonth();
     const chartBuckets = [];
     
     if (timeFilter === '7D') {
@@ -113,7 +126,7 @@ const DesktopView = ({ analytics, transactions, timeFilter, setTimeFilter }) => 
     const xPositions = chartBuckets.map((_, i) => margin + (i * step));
 
     const categorySpending = {};
-    transactions.forEach(tx => {
+    currentMonthTransactions.forEach(tx => {
         if (tx.type === 'debit') {
             const cat = tx.category || 'General';
             categorySpending[cat] = (categorySpending[cat] || 0) + (parseFloat(tx.amount) || 0);
@@ -131,6 +144,17 @@ const DesktopView = ({ analytics, transactions, timeFilter, setTimeFilter }) => 
 <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">Dashboard</h1>
 </div>
 <div className="flex items-center gap-space-sm">
+<input 
+    type="month" 
+    className="h-7 px-2 border-0 bg-surface-container-high hover:bg-surface-variant text-on-surface rounded font-body-sm text-body-sm font-medium transition-colors shadow-sm outline-none cursor-pointer"
+    value={`${activeDate.getFullYear()}-${String(activeDate.getMonth() + 1).padStart(2, '0')}`}
+    onChange={(e) => {
+        if(e.target.value) {
+            const [year, month] = e.target.value.split('-');
+            setSelectedDate(new Date(year, month - 1, 1));
+        }
+    }}
+/>
 <Link to="/expense/download" className="h-7 px-2.5 bg-surface-container-high hover:bg-surface-variant text-on-surface rounded font-body-sm text-body-sm font-medium transition-colors flex items-center gap-1 shadow-sm">
 <span className="material-symbols-outlined text-[14px]">file_download</span>
 <span>Export</span>

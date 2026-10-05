@@ -1,10 +1,24 @@
 import React from 'react';
+import { calculateAnalytics, parseTxDate } from '../../utils/analytics';
 
-const MobileView = ({ analytics, transactions, timeFilter, setTimeFilter }) => {
+const MobileView = ({ allTransactions, analytics, transactions, timeFilter, setTimeFilter, selectedDate, setSelectedDate }) => {
+    const today = new Date();
+    const activeDate = selectedDate || today;
+    
+    const allTimeAnalytics = calculateAnalytics(allTransactions || []);
+    
+    const currentMonthTransactions = (allTransactions || []).filter(tx => {
+        if (!tx.date) return false;
+        const txDate = parseTxDate(tx.date);
+        return txDate.getMonth() === activeDate.getMonth() && txDate.getFullYear() === activeDate.getFullYear();
+    });
+    
+    const currentMonthAnalytics = calculateAnalytics(currentMonthTransactions);
+
     // Note: surplusNum here acts as Current Balance in the new design
-    const surplusNum = analytics?.netSurplus || 0;
-    const inflowNum = analytics?.totalInflow || 0;
-    const outflowNum = analytics?.totalOutflow || 0;
+    const surplusNum = allTimeAnalytics?.totalNetWorth || 0;
+    const inflowNum = currentMonthAnalytics?.totalInflow || 0;
+    const outflowNum = currentMonthAnalytics?.totalOutflow || 0;
     
     const balance = surplusNum.toLocaleString('en-IN');
     const income = inflowNum.toLocaleString('en-IN');
@@ -41,7 +55,20 @@ const MobileView = ({ analytics, transactions, timeFilter, setTimeFilter }) => {
                 
                 {/* Header Actions (Date Pill & Notifications) */}
                 <div className="relative z-10 flex items-center justify-between mt-12 mb-8">
-                    <div className="flex-1"></div>
+                    <div className="flex-1">
+                        <input 
+                            type="month" 
+                            className="h-8 px-3 border-0 bg-white/10 hover:bg-white/20 text-white rounded-full font-medium text-[14px] shadow-sm outline-none cursor-pointer backdrop-blur-md appearance-none"
+                            style={{ colorScheme: 'dark' }}
+                            value={`${activeDate.getFullYear()}-${String(activeDate.getMonth() + 1).padStart(2, '0')}`}
+                            onChange={(e) => {
+                                if(e.target.value) {
+                                    const [year, month] = e.target.value.split('-');
+                                    setSelectedDate(new Date(year, month - 1, 1));
+                                }
+                            }}
+                        />
+                    </div>
                     <button onClick={cycleTimeFilter} className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/10 border border-white/20 backdrop-blur-md text-white text-[13px] font-medium shadow-sm active:scale-95 transition-transform">
                         <span>{timeFilter || 'This Month'}</span>
                         <span className="material-symbols-outlined text-[16px]">expand_more</span>
