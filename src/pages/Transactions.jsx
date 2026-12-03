@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { ref, onValue, remove } from 'firebase/database';
+import { ref, onValue } from 'firebase/database';
 import { database } from '../services/firebase';
 import { parseTxDate } from '../utils/analytics';
 import QuickAddModal from '../components/Dashboard/QuickAddModal';
-import Swal from 'sweetalert2';
 import {
   LuPlus,
   LuDownload,
@@ -14,13 +13,12 @@ import {
   LuArrowUpRight,
   LuWallet,
   LuLayers,
-  LuPencil,
-  LuTrash2,
   LuChevronLeft,
   LuChevronRight,
   LuCalendar,
   LuRotateCcw,
-  LuReceipt
+  LuReceipt,
+  LuLock
 } from 'react-icons/lu';
 
 const CARD_SURFACE =
@@ -30,7 +28,6 @@ const Transactions = () => {
   const [transactions, setTransactions] = useState([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [editTx, setEditTx] = useState(null);
 
   const today = new Date();
   const currentYear = today.getFullYear();
@@ -74,25 +71,6 @@ const Transactions = () => {
     });
     return () => unsubscribe();
   }, []);
-
-  const handleDelete = async (id) => {
-    const result = await Swal.fire({
-      title: 'Delete Transaction?',
-      text: 'This entry will be permanently removed from Firebase.',
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#e11d48',
-      cancelButtonColor: '#64748b',
-      confirmButtonText: 'Delete'
-    });
-    if (!result.isConfirmed) return;
-
-    try {
-      await remove(ref(database, 'expense_data_history/' + id));
-    } catch (err) {
-      console.error(err);
-    }
-  };
 
   const yearTransactions = useMemo(() => {
     if (selectedYear === 'ALL') return transactions;
@@ -212,10 +190,7 @@ const Transactions = () => {
 
           <button
             type="button"
-            onClick={() => {
-              setEditTx(null);
-              setIsAddModalOpen(true);
-            }}
+            onClick={() => setIsAddModalOpen(true)}
             className="h-10 px-4 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 rounded-xl text-[13px] font-bold flex items-center gap-2 shadow-sm active:scale-[0.98] transition-all cursor-pointer"
           >
             <LuPlus className="w-4 h-4" />
@@ -391,7 +366,7 @@ const Transactions = () => {
                 <th className="px-4 py-3.5 font-semibold">Category</th>
                 <th className="px-4 py-3.5 font-semibold">Method</th>
                 <th className="px-4 py-3.5 font-semibold text-right">Amount</th>
-                <th className="px-4 py-3.5 font-semibold text-center w-24">Actions</th>
+                <th className="px-4 py-3.5 font-semibold text-center w-24">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05] text-[13.5px]">
@@ -462,27 +437,13 @@ const Transactions = () => {
                         </div>
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditTx(tx);
-                              setIsAddModalOpen(true);
-                            }}
-                            className="w-8 h-8 rounded-lg hover:bg-slate-200/70 dark:hover:bg-white/[0.08] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                            title="Edit"
-                          >
-                            <LuPencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(tx.id)}
-                            className="w-8 h-8 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-500/15 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer"
-                            title="Delete"
-                          >
-                            <LuTrash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                        <span
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.07] text-[11px] font-semibold text-slate-500 dark:text-slate-400"
+                          title="Transactions cannot be edited or deleted once recorded"
+                        >
+                          <LuLock className="w-3 h-3" />
+                          <span>Locked</span>
+                        </span>
                       </td>
                     </tr>
                   );
@@ -543,11 +504,7 @@ const Transactions = () => {
 
       <QuickAddModal
         isOpen={isAddModalOpen}
-        onClose={() => {
-          setIsAddModalOpen(false);
-          setEditTx(null);
-        }}
-        editTx={editTx}
+        onClose={() => setIsAddModalOpen(false)}
       />
     </div>
   );
