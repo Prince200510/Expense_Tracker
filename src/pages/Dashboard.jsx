@@ -154,6 +154,30 @@ const Dashboard = () => {
         }
     };
 
+    const handleRecategorize = async (tx, newCategory) => {
+        const trimmed = (newCategory || '').trim();
+        if (!tx || !tx.id || !trimmed || trimmed === tx.category) return;
+        const existingHistory = Array.isArray(tx.correction_history) ? tx.correction_history : [];
+        const nextHistory = [
+            ...existingHistory,
+            {
+                timestamp: new Date().toISOString(),
+                reason: `Recategorized from ${tx.category || 'General'} to ${trimmed}`,
+                previous: { category: tx.category || 'General' }
+            }
+        ];
+        try {
+            await update(ref(database, 'expense_data_history/' + tx.id), {
+                category: trimmed,
+                correction_history: nextHistory
+            });
+            showToast('Category Updated', `${tx.purpose || 'Transaction'} moved to ${trimmed}`);
+        } catch (error) {
+            console.error('Failed to recategorize transaction:', error);
+            showToast('Error', 'Could not update category', 'error');
+        }
+    };
+
     if (!isLoaded) {
         return <DashboardSkeleton />;
     }
@@ -171,7 +195,8 @@ const Dashboard = () => {
         onUpdateBalance: handleUpdateBalance,
         onResetBalance: handleResetBalance,
         onSyncBalance: handleSyncBalance,
-        onUpdateBudgetCap: handleUpdateBudgetCap
+        onUpdateBudgetCap: handleUpdateBudgetCap,
+        onRecategorize: handleRecategorize
     };
 
     return (

@@ -287,10 +287,10 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
             <button
               type="button"
               onClick={() => setIsQuickAddOpen(true)}
-              className="h-10 px-4 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 rounded-xl flex items-center gap-2 text-[13px] font-bold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+              className="h-10 px-4 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 rounded-xl flex items-center gap-2 text-[13px] font-bold shadow-sm active:scale-[0.98] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#090B10]"
             >
               <LuPlus className="w-4 h-4" />
-              <span>Add Transaction</span>
+              <span>Add transaction</span>
             </button>
 
             <button
@@ -339,8 +339,8 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
               <button
                 type="button"
                 onClick={() => setIsQuickAddOpen(true)}
-                className="w-[52px] h-[52px] rounded-full bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center shadow-[0_8px_24px_rgba(245,158,11,0.35)] active:scale-95 transition-transform"
-                aria-label="Add Transaction"
+                className="w-[52px] h-[52px] rounded-full bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center shadow-[0_8px_24px_rgba(245,158,11,0.35)] active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#11151E]"
+                aria-label="Add transaction"
               >
                 <LuPlus className="w-6 h-6" />
               </button>

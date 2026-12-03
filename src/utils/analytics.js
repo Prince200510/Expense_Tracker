@@ -85,6 +85,38 @@ export const fromInputDateStr = (isoStr) => {
   return `${dd}/${mm}/${yyyy}`;
 };
 
+export const getReadableDateGroup = (dStr) => {
+  if (!dStr) return 'Earlier';
+  const txDate = parseTxDate(dStr);
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const txStart = new Date(txDate.getFullYear(), txDate.getMonth(), txDate.getDate());
+  const diffDays = Math.round((todayStart - txStart) / (1000 * 60 * 60 * 24));
+
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  return txDate.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: txDate.getFullYear() === now.getFullYear() ? undefined : 'numeric'
+  });
+};
+
+export const groupTransactionsByDate = (transactions) => {
+  const groups = [];
+  const map = new Map();
+  (transactions || []).forEach((tx) => {
+    const label = getReadableDateGroup(tx.date);
+    if (!map.has(label)) {
+      const group = { label, items: [] };
+      map.set(label, group);
+      groups.push(group);
+    }
+    map.get(label).items.push(tx);
+  });
+  return groups;
+};
+
 export const filterTransactionsByPeriod = (transactions, period) => {
   const today = new Date();
   today.setHours(23, 59, 59, 999);
