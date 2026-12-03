@@ -433,8 +433,8 @@ const Transactions = () => {
                       <td className="px-4 py-3.5 whitespace-nowrap text-[12.5px] text-slate-600 dark:text-slate-300">
                         <div className="flex items-center gap-2">
                           {bank && (
-                            <span className="w-6 h-6 rounded-md bg-white p-0.5 border border-slate-200/80 flex items-center justify-center shrink-0 overflow-hidden">
-                              <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-contain" />
+                            <span className="w-7 h-7 rounded-full bg-white border border-slate-200/80 dark:border-white/10 flex items-center justify-center shrink-0 overflow-hidden shadow-sm">
+                              <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-cover" />
                             </span>
                           )}
                           <div className="flex flex-col leading-tight">

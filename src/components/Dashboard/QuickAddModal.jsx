@@ -202,8 +202,8 @@ const QuickAddModal = ({ isOpen, onClose, editTx }) => {
                         : 'bg-slate-50 dark:bg-[#090B10] border-slate-200 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.18]'
                     }`}
                   >
-                    <div className="w-8 h-8 rounded-lg bg-white p-1 flex items-center justify-center overflow-hidden shadow-sm">
-                      <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-contain" />
+                    <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center overflow-hidden shadow-sm border border-slate-200/70 dark:border-white/10">
+                      <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-cover" />
                     </div>
                     <span className={`text-[11.5px] font-semibold truncate max-w-full ${isSelected ? 'text-amber-600 dark:text-amber-400' : 'text-slate-700 dark:text-slate-300'}`}>
                       {bank.shortName}

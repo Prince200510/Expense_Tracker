@@ -636,8 +636,8 @@ const DesktopView = ({
                     </span>
                     <span className="hidden md:inline-flex items-center gap-2 text-[12px] text-slate-500 dark:text-slate-400 min-w-[130px] justify-end">
                       {bank && (
-                        <span className="w-5 h-5 rounded bg-white p-0.5 border border-slate-200/80 flex items-center justify-center shrink-0 overflow-hidden">
-                          <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-contain" />
+                        <span className="w-6 h-6 rounded-full bg-white border border-slate-200/80 dark:border-white/10 flex items-center justify-center shrink-0 overflow-hidden shadow-sm">
+                          <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-cover" />
                         </span>
                       )}
                       <span className="truncate">

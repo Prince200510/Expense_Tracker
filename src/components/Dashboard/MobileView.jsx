@@ -255,8 +255,8 @@ const MobileView = ({
                       </div>
                       <div className="flex items-center gap-1.5 text-slate-400 dark:text-slate-500 text-[12px] truncate mt-0.5">
                         {bank && (
-                          <span className="w-4 h-4 rounded bg-white p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
-                            <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-contain" />
+                          <span className="w-4 h-4 rounded-full bg-white border border-slate-200/70 dark:border-white/10 flex items-center justify-center shrink-0 overflow-hidden">
+                            <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-cover" />
                           </span>
                         )}
                         <span className="truncate">
