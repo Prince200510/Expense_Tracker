@@ -635,7 +635,7 @@ const DesktopView = ({
                     <span className="hidden md:inline-flex text-[12px] text-slate-400 dark:text-slate-500 w-24 text-right truncate">
                       {tx.payment_method || 'Bank'}
                     </span>
-                    <div className={`text-[14px] font-bold font-tabular text-right min-w-[92px] ${isCredit ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>
+                    <div className={`text-[14px] font-bold font-tabular text-right min-w-[92px] ${isCredit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                       {isCredit ? '+' : '-'}₹{Number(tx.amount || 0).toLocaleString('en-IN')}
                     </div>
                   </div>

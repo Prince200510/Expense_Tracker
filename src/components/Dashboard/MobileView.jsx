@@ -258,7 +258,7 @@ const MobileView = ({
                   </div>
 
                   <div className="text-right shrink-0 ml-2">
-                    <div className={`font-bold text-[14px] font-tabular ${isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>
+                    <div className={`font-bold text-[14px] font-tabular ${isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                       {isIncome ? '+' : '-'}₹{Number(tx.amount || 0).toLocaleString('en-IN')}
                     </div>
                     <div className="text-[11px] text-slate-400 dark:text-slate-500 font-tabular">

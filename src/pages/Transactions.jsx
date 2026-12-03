@@ -429,7 +429,7 @@ const Transactions = () => {
                         {tx.payment_method || 'Bank'}
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap text-right font-tabular">
-                        <div className={`font-bold ${isCredit ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>
+                        <div className={`font-bold ${isCredit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                           {isCredit ? '+' : '-'}₹{Number(tx.amount || 0).toLocaleString('en-IN')}
                         </div>
                         <div className="text-[11px] text-slate-400 dark:text-slate-500">
