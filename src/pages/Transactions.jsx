@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ref, onValue } from 'firebase/database';
 import { database } from '../services/firebase';
 import { parseTxDate } from '../utils/analytics';
+import { getBankById } from '../utils/banks';
 import QuickAddModal from '../components/Dashboard/QuickAddModal';
 import {
   LuPlus,
@@ -93,13 +94,16 @@ const Transactions = () => {
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      filtered = filtered.filter(
-        (tx) =>
+      filtered = filtered.filter((tx) => {
+        const bank = getBankById(tx.bank_id);
+        return (
           (tx.purpose && tx.purpose.toLowerCase().includes(q)) ||
           (tx.description && tx.description.toLowerCase().includes(q)) ||
           (tx.category && tx.category.toLowerCase().includes(q)) ||
-          (tx.payment_method && tx.payment_method.toLowerCase().includes(q))
-      );
+          (tx.payment_method && tx.payment_method.toLowerCase().includes(q)) ||
+          (bank && (bank.shortName.toLowerCase().includes(q) || bank.name.toLowerCase().includes(q)))
+        );
+      });
     }
 
     return [...filtered].sort((a, b) => {
@@ -364,7 +368,7 @@ const Transactions = () => {
                 <th className="px-4 py-3.5 font-semibold">Date</th>
                 <th className="px-4 py-3.5 font-semibold">Merchant / Title</th>
                 <th className="px-4 py-3.5 font-semibold">Category</th>
-                <th className="px-4 py-3.5 font-semibold">Method</th>
+                <th className="px-4 py-3.5 font-semibold">Bank &amp; Method</th>
                 <th className="px-4 py-3.5 font-semibold text-right">Amount</th>
                 <th className="px-4 py-3.5 font-semibold text-center w-24">Status</th>
               </tr>
@@ -383,6 +387,7 @@ const Transactions = () => {
               ) : (
                 paginatedTransactions.map((tx) => {
                   const isCredit = tx.type === 'credit';
+                  const bank = getBankById(tx.bank_id);
                   return (
                     <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors group">
                       <td className="px-4 py-3.5 text-center">
@@ -425,8 +430,22 @@ const Transactions = () => {
                           {tx.category || 'General'}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap text-[12.5px] text-slate-500 dark:text-slate-400">
-                        {tx.payment_method || 'Bank'}
+                      <td className="px-4 py-3.5 whitespace-nowrap text-[12.5px] text-slate-600 dark:text-slate-300">
+                        <div className="flex items-center gap-2">
+                          {bank && (
+                            <span className="w-6 h-6 rounded-md bg-white p-0.5 border border-slate-200/80 flex items-center justify-center shrink-0 overflow-hidden">
+                              <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-contain" />
+                            </span>
+                          )}
+                          <div className="flex flex-col leading-tight">
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              {bank ? bank.shortName : 'Bank'}
+                            </span>
+                            <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                              {tx.payment_method || 'Transfer'}
+                            </span>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap text-right font-tabular">
                         <div className={`font-bold ${isCredit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>

@@ -24,6 +24,7 @@ import {
   LuSparkles
 } from 'react-icons/lu';
 import { calculateAnalytics, parseTxDate } from '../../utils/analytics';
+import { getBankById } from '../../utils/banks';
 import { useTheme } from '../../contexts/ThemeContext';
 
 const CATEGORY_COLORS = ['#f59e0b', '#10b981', '#6366f1', '#f43f5e', '#38bdf8', '#a855f7'];
@@ -602,6 +603,7 @@ const DesktopView = ({
             {transactions.slice(0, 6).map((tx) => {
               const isCredit = tx.type === 'credit';
               const Icon = getCategoryIcon(tx.category || tx.purpose);
+              const bank = getBankById(tx.bank_id);
               return (
                 <div
                   key={tx.id}
@@ -632,8 +634,15 @@ const DesktopView = ({
                     <span className="hidden sm:inline-flex px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300 text-[11px] font-medium">
                       {tx.category || 'General'}
                     </span>
-                    <span className="hidden md:inline-flex text-[12px] text-slate-400 dark:text-slate-500 w-24 text-right truncate">
-                      {tx.payment_method || 'Bank'}
+                    <span className="hidden md:inline-flex items-center gap-2 text-[12px] text-slate-500 dark:text-slate-400 min-w-[130px] justify-end">
+                      {bank && (
+                        <span className="w-5 h-5 rounded bg-white p-0.5 border border-slate-200/80 flex items-center justify-center shrink-0 overflow-hidden">
+                          <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-contain" />
+                        </span>
+                      )}
+                      <span className="truncate">
+                        {bank ? `${bank.shortName} • ${tx.payment_method || 'Transfer'}` : (tx.payment_method || 'Bank')}
+                      </span>
                     </span>
                     <div className={`text-[14px] font-bold font-tabular text-right min-w-[92px] ${isCredit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                       {isCredit ? '+' : '-'}₹{Number(tx.amount || 0).toLocaleString('en-IN')}

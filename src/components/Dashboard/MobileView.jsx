@@ -16,6 +16,7 @@ import {
   LuReceipt
 } from 'react-icons/lu';
 import { calculateAnalytics, parseTxDate } from '../../utils/analytics';
+import { getBankById } from '../../utils/banks';
 import { useTheme } from '../../contexts/ThemeContext';
 
 const MobileView = ({
@@ -232,6 +233,7 @@ const MobileView = ({
           {transactionsWithBalance.length > 0 ? (
             transactionsWithBalance.slice(0, 6).map((tx) => {
               const isIncome = tx.type === 'credit';
+              const bank = getBankById(tx.bank_id);
               return (
                 <div
                   key={tx.id}
@@ -251,8 +253,15 @@ const MobileView = ({
                       <div className="text-slate-900 dark:text-white font-semibold text-[14px] truncate">
                         {tx.purpose || tx.description || 'Transaction'}
                       </div>
-                      <div className="text-slate-400 dark:text-slate-500 text-[12px] truncate">
-                        {tx.category || 'General'} • {tx.date}
+                      <div className="flex items-center gap-1.5 text-slate-400 dark:text-slate-500 text-[12px] truncate mt-0.5">
+                        {bank && (
+                          <span className="w-4 h-4 rounded bg-white p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                            <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-contain" />
+                          </span>
+                        )}
+                        <span className="truncate">
+                          {bank ? `${bank.shortName} • ` : ''}{tx.payment_method || 'Transfer'} • {tx.date}
+                        </span>
                       </div>
                     </div>
                   </div>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ref, push, update } from "firebase/database";
 import { database } from '../../services/firebase';
+import { BANKS } from '../../utils/banks';
 import Swal from 'sweetalert2';
 import {
   LuPlus,
@@ -23,6 +24,7 @@ const QuickAddModal = ({ isOpen, onClose, editTx }) => {
   const [category, setCategory] = useState('');
   const [description, setDescription] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('GPay');
+  const [bankId, setBankId] = useState('sbi');
 
   useEffect(() => {
     if (editTx && isOpen) {
@@ -32,6 +34,7 @@ const QuickAddModal = ({ isOpen, onClose, editTx }) => {
       setCategory(editTx.category || '');
       setDescription(editTx.description || '');
       setPaymentMethod(editTx.payment_method || 'GPay');
+      setBankId(editTx.bank_id || 'sbi');
     } else if (isOpen) {
       setAmount('');
       setPurpose('');
@@ -39,6 +42,7 @@ const QuickAddModal = ({ isOpen, onClose, editTx }) => {
       setCategory('');
       setDescription('');
       setPaymentMethod('GPay');
+      setBankId('sbi');
     }
   }, [editTx, isOpen]);
 
@@ -60,6 +64,7 @@ const QuickAddModal = ({ isOpen, onClose, editTx }) => {
       time: editTx ? editTx.time : timeStr,
       category: category || 'General',
       payment_method: paymentMethod,
+      bank_id: bankId,
       description
     };
 
@@ -78,6 +83,7 @@ const QuickAddModal = ({ isOpen, onClose, editTx }) => {
       setCategory('');
       setDescription('');
       setPaymentMethod('GPay');
+      setBankId('sbi');
       onClose();
 
       Swal.fire({
@@ -175,6 +181,37 @@ const QuickAddModal = ({ isOpen, onClose, editTx }) => {
               }`}
               placeholder="0"
             />
+          </div>
+
+          {/* Bank Account Selector */}
+          <div>
+            <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 block mb-2">
+              Bank Account
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {BANKS.map((bank) => {
+                const isSelected = bankId === bank.id;
+                return (
+                  <button
+                    key={bank.id}
+                    type="button"
+                    onClick={() => setBankId(bank.id)}
+                    className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-amber-500/10 border-amber-500 dark:border-amber-400 shadow-sm'
+                        : 'bg-slate-50 dark:bg-[#090B10] border-slate-200 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.18]'
+                    }`}
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-white p-1 flex items-center justify-center overflow-hidden shadow-sm">
+                      <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-contain" />
+                    </div>
+                    <span className={`text-[11.5px] font-semibold truncate max-w-full ${isSelected ? 'text-amber-600 dark:text-amber-400' : 'text-slate-700 dark:text-slate-300'}`}>
+                      {bank.shortName}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Fields */}
