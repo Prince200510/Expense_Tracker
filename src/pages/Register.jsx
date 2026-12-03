@@ -255,7 +255,7 @@ const Register = ({ setIsAuthenticated }) => {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className="w-full h-11 bg-[#090C14] border border-white/[0.1] text-white text-[13.5px] rounded-xl pl-10 pr-3.5 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/15 transition-all"
-                    placeholder="Prince Maurya"
+                    placeholder="First & last name"
                   />
                 </div>
               </div>
@@ -273,7 +273,7 @@ const Register = ({ setIsAuthenticated }) => {
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     className="w-full h-11 bg-[#090C14] border border-white/[0.1] text-white text-[13.5px] rounded-xl pl-10 pr-3.5 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/15 transition-all"
-                    placeholder="prince_10"
+                    placeholder="crown_10"
                     autoComplete="username"
                   />
                 </div>
