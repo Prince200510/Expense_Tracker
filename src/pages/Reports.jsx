@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ref, onValue } from 'firebase/database';
-import { database } from '../services/firebase';
+import { onValue } from 'firebase/database';
+import { userDataRef } from '../utils/userDb';
 import { parseTxDate } from '../utils/analytics';
 import { useTheme } from '../contexts/ThemeContext';
 import {
@@ -82,7 +82,7 @@ const Reports = () => {
   const [drilldown, setDrilldown] = useState(null); // { title, subtitle, items }
 
   useEffect(() => {
-    const expenseDataRef = ref(database, 'expense_data_history/');
+    const expenseDataRef = userDataRef('expense_data_history');
     const unsubscribe = onValue(expenseDataRef, (snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.val();

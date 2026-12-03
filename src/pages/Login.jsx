@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { ref, get } from 'firebase/database';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { database } from '../services/firebase';
+import { hashPassword, sanitizeUsername } from '../utils/userDb';
 import {
   LuCrown,
   LuUser,
@@ -35,25 +36,64 @@ const Login = ({ setIsAuthenticated }) => {
     }
 
     setIsLoading(true);
-    const trimmedUsername = username.trim();
-    const userRef = ref(database, `Login/${trimmedUsername}`);
+    const rawIdentifier = username.trim();
 
     try {
-      const snapshot = await get(userRef);
+      let resolvedUsername = sanitizeUsername(rawIdentifier);
+      let userData = null;
+
+      // Try direct username lookup first (supports legacy '1001' as well as new lowercase usernames)
+      let snapshot = await get(ref(database, `Login/${resolvedUsername}`));
+      if (!snapshot.exists() && resolvedUsername !== resolvedUsername.toLowerCase()) {
+        resolvedUsername = resolvedUsername.toLowerCase();
+        snapshot = await get(ref(database, `Login/${resolvedUsername}`));
+      }
+
       if (snapshot.exists()) {
-        const userData = snapshot.val();
-        if (userData && String(userData.password).toLowerCase() === String(password).toLowerCase()) {
-          const token = btoa(JSON.stringify({ user: trimmedUsername, time: Date.now() }));
+        userData = snapshot.val();
+      } else if (rawIdentifier.includes('@')) {
+        // Fallback: allow signing in with registered email address
+        const allUsersSnap = await get(ref(database, 'Login'));
+        if (allUsersSnap.exists()) {
+          const lowerEmail = rawIdentifier.toLowerCase();
+          const match = Object.entries(allUsersSnap.val()).find(
+            ([, val]) => val && val.email && String(val.email).toLowerCase() === lowerEmail
+          );
+          if (match) {
+            resolvedUsername = match[0];
+            userData = match[1];
+          }
+        }
+      }
+
+      if (userData) {
+        const hashedAttempt = hashPassword(password);
+        const matchesHash = userData.passwordHash && userData.passwordHash === hashedAttempt;
+        const matchesLegacy =
+          userData.password !== undefined &&
+          String(userData.password).toLowerCase() === String(password).toLowerCase();
+
+        if (matchesHash || matchesLegacy) {
+          const token = btoa(JSON.stringify({ user: resolvedUsername, time: Date.now() }));
           localStorage.setItem('vault_auth_token', token);
-          localStorage.setItem('vault_user', trimmedUsername);
+          localStorage.setItem('vault_user', resolvedUsername);
+          localStorage.setItem(
+            'vault_user_profile',
+            JSON.stringify({
+              username: resolvedUsername,
+              fullName: userData.fullName || resolvedUsername,
+              email: userData.email || '',
+              phone: userData.phone || ''
+            })
+          );
 
           setIsAuthenticated(true);
-          navigate('/Expense');
+          navigate('/expense/main');
         } else {
           setErrorMessage('Incorrect password. Please try again.');
         }
       } else {
-        setErrorMessage('Account not found. Please check your username.');
+        setErrorMessage('Account not found. Please check your username or email.');
       }
     } catch (err) {
       console.error('Error logging in: ', err);
@@ -208,7 +248,7 @@ const Login = ({ setIsAuthenticated }) => {
                 htmlFor="login-username"
                 className="text-[12px] font-semibold text-slate-300 block"
               >
-                Username
+                Username or email
               </label>
               <div className="relative group">
                 <LuUser className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-amber-400 transition-colors pointer-events-none" />
@@ -218,7 +258,7 @@ const Login = ({ setIsAuthenticated }) => {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="w-full h-11 bg-[#090C14] border border-white/[0.1] text-white text-[14px] rounded-xl pl-10 pr-4 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/15 transition-all"
-                  placeholder="Enter your username"
+                  placeholder="Enter username or email"
                   autoComplete="username"
                   autoFocus
                 />
@@ -283,10 +323,19 @@ const Login = ({ setIsAuthenticated }) => {
             </button>
           </form>
 
-          <div className="mt-7 pt-5 border-t border-white/[0.07] flex items-center justify-between text-[12px] text-slate-400">
+          <div className="mt-7 pt-5 border-t border-white/[0.07] flex flex-col sm:flex-row items-center justify-between gap-2 text-[12.5px] text-slate-400">
             <div className="flex items-center gap-1.5">
               <LuShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Private session · 30-day remember</span>
+              <span>Private cloud vault</span>
+            </div>
+            <div>
+              New here?{' '}
+              <Link
+                to="/register"
+                className="font-semibold text-amber-400 hover:text-amber-300 transition-colors"
+              >
+                Create account
+              </Link>
             </div>
           </div>
         </div>

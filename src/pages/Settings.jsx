@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { ref, onValue, remove, update } from 'firebase/database';
-import { database } from '../services/firebase';
+import { onValue, remove, update } from 'firebase/database';
+import { userDataRef, getCurrentUserProfile } from '../utils/userDb';
 import { useTheme } from '../contexts/ThemeContext';
 import Swal from 'sweetalert2';
 import {
@@ -12,7 +12,8 @@ import {
   LuMoon,
   LuTarget,
   LuShieldCheck,
-  LuCheck
+  LuCheck,
+  LuUser
 } from 'react-icons/lu';
 
 const CARD_SURFACE =
@@ -20,6 +21,7 @@ const CARD_SURFACE =
 
 const Settings = () => {
   const { theme, toggleTheme } = useTheme();
+  const userProfile = getCurrentUserProfile();
   const [txCount, setTxCount] = useState(0);
   const [budgetCount, setBudgetCount] = useState(0);
   const [noteCount, setNoteCount] = useState(0);
@@ -27,16 +29,16 @@ const Settings = () => {
   const [capInput, setCapInput] = useState('3000');
 
   useEffect(() => {
-    const unsubTx = onValue(ref(database, 'expense_data_history'), (snap) => {
+    const unsubTx = onValue(userDataRef('expense_data_history'), (snap) => {
       setTxCount(snap.exists() ? Object.keys(snap.val()).length : 0);
     });
-    const unsubBudget = onValue(ref(database, 'budget_allocations'), (snap) => {
+    const unsubBudget = onValue(userDataRef('budget_allocations'), (snap) => {
       setBudgetCount(snap.exists() ? Object.keys(snap.val()).length : 0);
     });
-    const unsubNotes = onValue(ref(database, 'keep_note'), (snap) => {
+    const unsubNotes = onValue(userDataRef('keep_note'), (snap) => {
       setNoteCount(snap.exists() ? Object.keys(snap.val()).length : 0);
     });
-    const unsubSettings = onValue(ref(database, 'dashboard_settings'), (snap) => {
+    const unsubSettings = onValue(userDataRef('dashboard_settings'), (snap) => {
       if (snap.exists() && typeof snap.val().monthlyBudgetCap === 'number') {
         const cap = snap.val().monthlyBudgetCap;
         setMonthlyCap(cap);
@@ -56,7 +58,7 @@ const Settings = () => {
     e.preventDefault();
     const num = Number(capInput);
     if (Number.isNaN(num) || num < 0) return;
-    await update(ref(database, 'dashboard_settings'), { monthlyBudgetCap: num });
+    await update(userDataRef('dashboard_settings'), { monthlyBudgetCap: num });
     Swal.fire({
       title: 'Monthly Budget Cap Updated',
       text: `Set to ₹${num.toLocaleString('en-IN')}`,
@@ -91,9 +93,9 @@ const Settings = () => {
 
     try {
       await Promise.all([
-        remove(ref(database, 'expense_data_history')),
-        remove(ref(database, 'budget_allocations')),
-        update(ref(database, 'dashboard_settings'), { balanceOffset: 0 })
+        remove(userDataRef('expense_data_history')),
+        remove(userDataRef('budget_allocations')),
+        update(userDataRef('dashboard_settings'), { balanceOffset: 0 })
       ]);
       Swal.fire({
         title: 'Data Reset Complete',
@@ -128,6 +130,26 @@ const Settings = () => {
         <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
           Manage appearance, monthly budget defaults, and Firebase data management
         </p>
+      </div>
+
+      {/* Profile Card */}
+      <div className={`${CARD_SURFACE} p-5 flex flex-wrap items-center justify-between gap-4`}>
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            <LuUser className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="text-[15.5px] font-bold text-slate-900 dark:text-white">
+              {userProfile.fullName} <span className="text-[12.5px] font-medium text-slate-400">@{userProfile.username}</span>
+            </div>
+            <div className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+              {[userProfile.email, userProfile.phone].filter(Boolean).join(' · ') || 'Personal isolated workspace'}
+            </div>
+          </div>
+        </div>
+        <span className="text-[12px] font-semibold text-emerald-600 dark:text-emerald-400">
+          Isolated vault: users_data/{userProfile.username}
+        </span>
       </div>
 
       {/* Appearance & Budget Defaults */}

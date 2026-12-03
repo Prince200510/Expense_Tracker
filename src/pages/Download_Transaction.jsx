@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ref, onValue } from 'firebase/database';
-import { database } from '../services/firebase';
+import { onValue } from 'firebase/database';
+import { userDataRef, getCurrentUserProfile } from '../utils/userDb';
 import { parseTxDate } from '../utils/analytics';
 import { getBankById } from '../utils/banks';
 import jsPDF from 'jspdf';
@@ -41,7 +41,7 @@ const Download_Transaction = () => {
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    const expenseDataRef = ref(database, 'expense_data_history/');
+    const expenseDataRef = userDataRef('expense_data_history');
     const unsubscribe = onValue(expenseDataRef, (snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.val();
@@ -88,7 +88,8 @@ const Download_Transaction = () => {
     }
 
     const doc = new jsPDF();
-    const storedUser = localStorage.getItem('vault_user') || 'Prince Maurya';
+    const userProfile = getCurrentUserProfile();
+    const storedUser = userProfile.fullName || userProfile.username || 'User';
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(14);
     doc.setTextColor(15, 23, 42);

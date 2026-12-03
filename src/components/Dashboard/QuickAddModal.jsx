@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ref, push, update } from 'firebase/database';
-import { database } from '../../services/firebase';
+import { push, update } from 'firebase/database';
+import { userDataRef, userStorageKey } from '../../utils/userDb';
 import { BANKS, getBankById } from '../../utils/banks';
 import { toInputDateStr, fromInputDateStr } from '../../utils/analytics';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -95,10 +95,10 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType }) => {
   const [correctionReason, setCorrectionReason] = useState('');
 
   const [customCategories, setCustomCategories] = useState(() =>
-    loadCustomList('crownledger_custom_categories')
+    loadCustomList(userStorageKey('crownledger_custom_categories'))
   );
   const [customMethods, setCustomMethods] = useState(() =>
-    loadCustomList('crownledger_custom_methods')
+    loadCustomList(userStorageKey('crownledger_custom_methods'))
   );
 
   const categoryOptions = useMemo(
@@ -116,7 +116,7 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType }) => {
     if (val && !categoryOptions.some((c) => c.toLowerCase() === val.toLowerCase())) {
       const next = [...customCategories, val];
       setCustomCategories(next);
-      localStorage.setItem('crownledger_custom_categories', JSON.stringify(next));
+      localStorage.setItem(userStorageKey('crownledger_custom_categories'), JSON.stringify(next));
     }
   };
 
@@ -125,7 +125,7 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType }) => {
     if (val && !paymentMethodOptions.some((m) => m.toLowerCase() === val.toLowerCase())) {
       const next = [...customMethods, val];
       setCustomMethods(next);
-      localStorage.setItem('crownledger_custom_methods', JSON.stringify(next));
+      localStorage.setItem(userStorageKey('crownledger_custom_methods'), JSON.stringify(next));
     }
   };
 
@@ -226,10 +226,10 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType }) => {
             previous: previousSnapshot
           }
         ];
-        const txRef = ref(database, 'expense_data_history/' + editTx.id);
+        const txRef = userDataRef('expense_data_history/' + editTx.id);
         await update(txRef, newTx);
       } else {
-        const expenseRef = ref(database, 'expense_data_history');
+        const expenseRef = userDataRef('expense_data_history');
         await push(expenseRef, newTx);
       }
 

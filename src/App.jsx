@@ -2,6 +2,7 @@ import logo from './logo.svg';
 import './App.css';
 import { Link, useNavigate, useLocation, Route, Routes, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
+import Register from './pages/Register';
 import Expense from './pages/Expense';
 import { ThemeProvider } from './contexts/ThemeContext';
 import React, {useState, useEffect} from 'react';
@@ -31,6 +32,9 @@ function App() {
         <Routes>
           <Route path="/" element={
             isAuthenticated ? <Navigate to="/expense" replace /> : <Login setIsAuthenticated={setIsAuthenticated} />
+          } />
+          <Route path="/register" element={
+            isAuthenticated ? <Navigate to="/expense" replace /> : <Register setIsAuthenticated={setIsAuthenticated} />
           } />
           <Route path="/expense/*" element={
             <PrivateRoute isAuthenticated={isAuthenticated}>

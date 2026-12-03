@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { ref, onValue, remove, update } from "firebase/database";
-import { database } from '../services/firebase';
+import { onValue, remove, update } from "firebase/database";
+import { userDataRef } from '../utils/userDb';
 import { calculateAnalytics, parseTxDate, filterTransactionsByPeriod } from '../utils/analytics';
 import DesktopView from '../components/Dashboard/DesktopView';
 import MobileView from '../components/Dashboard/MobileView';
@@ -21,7 +21,7 @@ const Dashboard = () => {
     const allTimeBalance = React.useMemo(() => calculateAnalytics(allTransactions)?.totalNetWorth || 0, [allTransactions]);
 
     useEffect(() => {
-        const expenseDataRef = ref(database, 'expense_data_history/');
+        const expenseDataRef = userDataRef('expense_data_history');
         const unsubscribe = onValue(expenseDataRef, (snapshot) => {
             if (snapshot.exists()) {
                 const data = snapshot.val();
@@ -31,7 +31,7 @@ const Dashboard = () => {
                 }));
                 expenseList.forEach(tx => {
                     if (tx.purpose === 'Auto System Saved') {
-                        remove(ref(database, 'expense_data_history/' + tx.id));
+                        remove(userDataRef('expense_data_history/' + tx.id));
                     }
                 });
                 const cleanList = expenseList.filter(tx => tx.purpose !== 'Auto System Saved');
@@ -63,7 +63,7 @@ const Dashboard = () => {
             }
         });
 
-        const settingsRef = ref(database, 'dashboard_settings/');
+        const settingsRef = userDataRef('dashboard_settings');
         const unsubscribeSettings = onValue(settingsRef, (snapshot) => {
             if (snapshot.exists()) {
                 const settings = snapshot.val();
@@ -99,7 +99,7 @@ const Dashboard = () => {
         if (Number.isNaN(numericTarget)) return;
         const newOffset = Number((numericTarget - allTimeBalance).toFixed(2));
         try {
-            await update(ref(database, 'dashboard_settings'), { balanceOffset: newOffset });
+            await update(userDataRef('dashboard_settings'), { balanceOffset: newOffset });
             showToast('Total Balance Updated', `Balance set to ₹${numericTarget.toLocaleString('en-IN')}`);
         } catch (error) {
             console.error('Failed to update balance:', error);
@@ -121,9 +121,9 @@ const Dashboard = () => {
 
         try {
             await Promise.all([
-                remove(ref(database, 'expense_data_history')),
-                remove(ref(database, 'budget_allocations')),
-                update(ref(database, 'dashboard_settings'), { balanceOffset: 0 })
+                remove(userDataRef('expense_data_history')),
+                remove(userDataRef('budget_allocations')),
+                update(userDataRef('dashboard_settings'), { balanceOffset: 0 })
             ]);
             showToast('Database Reset', 'All transactions removed and Total Balance reset to ₹0');
         } catch (error) {
@@ -134,7 +134,7 @@ const Dashboard = () => {
 
     const handleSyncBalance = async () => {
         try {
-            await update(ref(database, 'dashboard_settings'), { balanceOffset: 0 });
+            await update(userDataRef('dashboard_settings'), { balanceOffset: 0 });
             showToast('Balance Synced', 'Total Balance restored to transaction history total');
         } catch (error) {
             console.error('Failed to sync balance:', error);
@@ -146,7 +146,7 @@ const Dashboard = () => {
         const numericCap = Number(newCap);
         if (Number.isNaN(numericCap) || numericCap < 0) return;
         try {
-            await update(ref(database, 'dashboard_settings'), { monthlyBudgetCap: numericCap });
+            await update(userDataRef('dashboard_settings'), { monthlyBudgetCap: numericCap });
             showToast('Budget Updated', `Monthly budget cap set to ₹${numericCap.toLocaleString('en-IN')}`);
         } catch (error) {
             console.error('Failed to update budget cap:', error);
@@ -167,7 +167,7 @@ const Dashboard = () => {
             }
         ];
         try {
-            await update(ref(database, 'expense_data_history/' + tx.id), {
+            await update(userDataRef('expense_data_history/' + tx.id), {
                 category: trimmed,
                 correction_history: nextHistory
             });

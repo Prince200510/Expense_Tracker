@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { ref, onValue, set, update } from 'firebase/database';
-import { database } from '../services/firebase';
+import { onValue, set, update } from 'firebase/database';
+import { userDataRef } from '../utils/userDb';
 import { parseTxDate } from '../utils/analytics';
 import { useTheme } from '../contexts/ThemeContext';
 import Swal from 'sweetalert2';
@@ -42,12 +42,12 @@ const Budgets = () => {
   const [newCategory, setNewCategory] = useState('');
 
   useEffect(() => {
-    const budgetRef = ref(database, 'budget_allocations/');
+    const budgetRef = userDataRef('budget_allocations');
     const unsubBudget = onValue(budgetRef, (snapshot) => {
       setBudgetAllocations(snapshot.exists() ? snapshot.val() : {});
     });
 
-    const settingsRef = ref(database, 'dashboard_settings/');
+    const settingsRef = userDataRef('dashboard_settings');
     const unsubSettings = onValue(settingsRef, (snapshot) => {
       if (snapshot.exists() && typeof snapshot.val().monthlyBudgetCap === 'number') {
         setMonthlyBudgetCap(snapshot.val().monthlyBudgetCap);
@@ -56,7 +56,7 @@ const Budgets = () => {
       }
     });
 
-    const expenseRef = ref(database, 'expense_data_history/');
+    const expenseRef = userDataRef('expense_data_history');
     const unsubTx = onValue(expenseRef, (snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.val();
@@ -196,7 +196,7 @@ const Budgets = () => {
     e.preventDefault();
     const numeric = Number(capInput);
     if (Number.isNaN(numeric) || numeric < 0) return;
-    await update(ref(database, 'dashboard_settings'), { monthlyBudgetCap: numeric });
+    await update(userDataRef('dashboard_settings'), { monthlyBudgetCap: numeric });
     setIsCapModalOpen(false);
     Swal.fire({
       title: 'Budget Cap Saved',
@@ -210,7 +210,7 @@ const Budgets = () => {
   };
 
   const handleSaveAllocations = async () => {
-    await set(ref(database, 'budget_allocations'), budgetAllocations);
+    await set(userDataRef('budget_allocations'), budgetAllocations);
     setIsBudgetModalOpen(false);
     Swal.fire({
       title: 'Budgets Saved',

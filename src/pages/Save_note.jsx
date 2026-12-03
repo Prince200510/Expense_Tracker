@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ref, onValue, push, remove, update } from 'firebase/database';
-import { database } from '../services/firebase';
+import { onValue, push, remove, update } from 'firebase/database';
+import { userDataRef } from '../utils/userDb';
 import Swal from 'sweetalert2';
 import {
   LuStickyNote,
@@ -39,7 +39,7 @@ const Save_note = () => {
   const [editAccent, setEditAccent] = useState('default');
 
   useEffect(() => {
-    const dataRetrieval = ref(database, 'keep_note');
+    const dataRetrieval = userDataRef('keep_note');
     const unsubscribe = onValue(dataRetrieval, (snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.val();
@@ -105,7 +105,7 @@ const Save_note = () => {
     e.preventDefault();
     if (!title.trim() && !note.trim()) return;
     const { date, time } = formatDateAndTime();
-    await push(ref(database, 'keep_note'), {
+    await push(userDataRef('keep_note'), {
       title: title.trim(),
       note: note.trim(),
       color: accent,
@@ -130,7 +130,7 @@ const Save_note = () => {
     });
 
     if (result.isConfirmed) {
-      await remove(ref(database, `keep_note/${id}`));
+      await remove(userDataRef(`keep_note/${id}`));
       if (isModalOpen && selectedNote?.id === id) {
         closeModal();
       }
@@ -153,7 +153,7 @@ const Save_note = () => {
   const updateNote = async () => {
     if (!selectedNote) return;
     const { date, time } = formatDateAndTime();
-    await update(ref(database, `keep_note/${selectedNote.id}`), {
+    await update(userDataRef(`keep_note/${selectedNote.id}`), {
       title: editTitle,
       note: editNote,
       color: editAccent,

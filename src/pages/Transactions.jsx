@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { ref, onValue, update } from 'firebase/database';
-import { database } from '../services/firebase';
+import { onValue, update } from 'firebase/database';
+import { userDataRef } from '../utils/userDb';
 import { parseTxDate } from '../utils/analytics';
 import { BANKS, getBankById } from '../utils/banks';
 import QuickAddModal from '../components/Dashboard/QuickAddModal';
@@ -81,7 +81,7 @@ const Transactions = () => {
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
   useEffect(() => {
-    const expenseDataRef = ref(database, 'expense_data_history/');
+    const expenseDataRef = userDataRef('expense_data_history');
     const unsubscribe = onValue(expenseDataRef, (snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.val();
@@ -195,7 +195,7 @@ const Transactions = () => {
         previous: { category: recatTx.category || 'General' }
       }
     ];
-    await update(ref(database, 'expense_data_history/' + recatTx.id), {
+    await update(userDataRef('expense_data_history/' + recatTx.id), {
       category: recatValue.trim(),
       correction_history: nextHistory
     });

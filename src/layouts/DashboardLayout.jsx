@@ -19,6 +19,7 @@ import {
 } from 'react-icons/lu';
 import QuickAddModal from '../components/Dashboard/QuickAddModal';
 import { useTheme } from '../contexts/ThemeContext';
+import { getCurrentUserProfile } from '../utils/userDb';
 
 const NAV_ITEMS = [
   { to: '/expense/main', match: 'main', label: 'Overview', icon: LuLayoutDashboard },
@@ -38,12 +39,14 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const storedUser = localStorage.getItem('vault_user') || 'Prince';
+  const userProfile = getCurrentUserProfile();
+  const storedUser = userProfile.fullName || userProfile.username || 'User';
   const userInitial = storedUser.charAt(0).toUpperCase();
 
   const handleLogout = () => {
     localStorage.removeItem('vault_auth_token');
     localStorage.removeItem('vault_user');
+    localStorage.removeItem('vault_user_profile');
     setIsAuthenticated(false);
     navigate('/');
   };
