@@ -1,517 +1,990 @@
-import React, { useState, useEffect } from 'react';
-import { ref, onValue } from "firebase/database";
+import React, { useState, useEffect, useMemo } from 'react';
+import { ref, onValue } from 'firebase/database';
 import { database } from '../services/firebase';
+import { parseTxDate } from '../utils/analytics';
+import { useTheme } from '../contexts/ThemeContext';
+import {
+  LuArrowDownLeft,
+  LuArrowUpRight,
+  LuTrendingUp,
+  LuActivity,
+  LuDownload,
+  LuPrinter,
+  LuPieChart,
+  LuCreditCard,
+  LuBarChart3,
+  LuSparkles,
+  LuFlame,
+  LuGauge,
+  LuStore,
+  LuCalendarDays
+} from 'react-icons/lu';
+
+const CARD_SURFACE =
+  'bg-white dark:bg-[#11151E] rounded-2xl border border-slate-200/80 dark:border-white/[0.07] shadow-sm dark:shadow-none transition-colors duration-200';
+
+const PALETTE = ['#f59e0b', '#10b981', '#6366f1', '#f43f5e', '#38bdf8', '#a855f7'];
+const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// Smooth Catmull-Rom / cubic Bezier SVG path generator
+const buildSmoothPath = (points) => {
+  if (!points || points.length === 0) return '';
+  if (points.length === 1) return `M ${points[0].x},${points[0].y}`;
+  let d = `M ${points[0].x},${points[0].y}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i === 0 ? i : i - 1];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[i + 2 < points.length ? i + 2 : i + 1];
+
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+
+    d += ` C ${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${p2.x.toFixed(2)},${p2.y.toFixed(2)}`;
+  }
+  return d;
+};
+
+// Mini sparkline SVG helper
+const MiniSparkline = ({ values, color }) => {
+  const w = 88;
+  const h = 28;
+  const max = Math.max(...values, 1);
+  const pts = values.map((v, i) => ({
+    x: values.length > 1 ? (i * w) / (values.length - 1) : w / 2,
+    y: h - 3 - (v / max) * (h - 6)
+  }));
+  const path = buildSmoothPath(pts);
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="overflow-visible">
+      <path d={path} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+};
 
 const Reports = () => {
-    const [exportFormat, setExportFormat] = useState('PDF Audit');
-    const [transactions, setTransactions] = useState([]);
-    
-    useEffect(() => {
-        const expenseDataRef = ref(database, 'expense_data_history/');
-        const unsubscribe = onValue(expenseDataRef, (snapshot) => {
-            if (snapshot.exists()) {
-                const data = snapshot.val();
-                const expenseList = Object.keys(data).map(key => ({
-                    id: key,
-                    ...data[key]
-                }));
-                setTransactions(expenseList.reverse());
-            } else {
-                setTransactions([]);
-            }
+  const { theme } = useTheme();
+  const [transactions, setTransactions] = useState([]);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [range, setRange] = useState('6M');
+
+  const [hoveredIdx, setHoveredIdx] = useState(null);
+  const [hoveredCumIdx, setHoveredCumIdx] = useState(null);
+  const [hoveredCat, setHoveredCat] = useState(null);
+  const [hoveredDayCell, setHoveredDayCell] = useState(null);
+  const [showInflow, setShowInflow] = useState(true);
+  const [showOutflow, setShowOutflow] = useState(true);
+
+  useEffect(() => {
+    const expenseDataRef = ref(database, 'expense_data_history/');
+    const unsubscribe = onValue(expenseDataRef, (snapshot) => {
+      if (snapshot.exists()) {
+        const data = snapshot.val();
+        const expenseList = Object.keys(data).map((key) => ({
+          id: key,
+          ...data[key]
+        }));
+        setTransactions(expenseList.reverse());
+      } else {
+        setTransactions([]);
+      }
+      setIsLoaded(true);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const filteredTx = useMemo(() => {
+    if (range === 'ALL') return transactions;
+    const today = new Date();
+    today.setHours(23, 59, 59, 999);
+    const cutoff = new Date(today);
+    if (range === '30D') cutoff.setDate(today.getDate() - 30);
+    else if (range === '3M') cutoff.setMonth(today.getMonth() - 3);
+    else if (range === '6M') cutoff.setMonth(today.getMonth() - 6);
+    else if (range === '1Y') cutoff.setFullYear(today.getFullYear() - 1);
+
+    return transactions.filter((tx) => {
+      if (!tx.date) return false;
+      const d = parseTxDate(tx.date);
+      return d >= cutoff && d <= today;
+    });
+  }, [transactions, range]);
+
+  const totalInflow = filteredTx.filter((t) => t.type === 'credit').reduce((s, t) => s + Number(t.amount || 0), 0);
+  const totalOutflow = filteredTx.filter((t) => t.type === 'debit').reduce((s, t) => s + Number(t.amount || 0), 0);
+  const netSavings = totalInflow - totalOutflow;
+  const savingsRateNum = totalInflow > 0 ? Math.max(Math.min((netSavings / totalInflow) * 100, 100), 0) : 0;
+  const savingsRate = totalInflow > 0 ? ((netSavings / totalInflow) * 100).toFixed(1) : '0.0';
+  const burnRate = totalInflow > 0 ? ((totalOutflow / totalInflow) * 100).toFixed(1) : '0.0';
+
+  const daysSpan = range === '30D' ? 30 : range === '3M' ? 90 : range === '6M' ? 180 : range === '1Y' ? 365 : Math.max(filteredTx.length, 30);
+  const avgDailySpend = Math.round(totalOutflow / daysSpan);
+
+  const debitTx = filteredTx.filter((t) => t.type === 'debit');
+  const largestExpense = debitTx.reduce((max, t) => (Number(t.amount || 0) > max ? Number(t.amount || 0) : max), 0);
+
+  // Time Series Buckets
+  const timeSeries = useMemo(() => {
+    const today = new Date();
+    const buckets = [];
+
+    if (range === '30D') {
+      for (let i = 5; i >= 0; i--) {
+        const end = new Date(today);
+        end.setDate(today.getDate() - i * 5);
+        end.setHours(23, 59, 59, 999);
+        const start = new Date(end);
+        start.setDate(end.getDate() - 4);
+        start.setHours(0, 0, 0, 0);
+        buckets.push({
+          label: `${start.getDate()} ${MONTH_NAMES[start.getMonth()]}`,
+          start,
+          end,
+          inflow: 0,
+          outflow: 0
         });
-        return () => unsubscribe();
-    }, []);
-
-    const totalInflow = transactions.filter(t => t.type === 'credit').reduce((sum, t) => sum + Number(t.amount || 0), 0);
-    const totalOutflow = transactions.filter(t => t.type === 'debit').reduce((sum, t) => sum + Number(t.amount || 0), 0);
-    const surplus = totalInflow - totalOutflow;
-
-    const categoryExpenses = {};
-    transactions.filter(t => t.type === 'debit').forEach(tx => {
-        const cat = tx.category || 'Uncategorized';
-        categoryExpenses[cat] = (categoryExpenses[cat] || 0) + Number(tx.amount || 0);
-    });
-
-    const categoryIncomes = {};
-    transactions.filter(t => t.type === 'credit').forEach(tx => {
-        const cat = tx.category || 'Uncategorized';
-        categoryIncomes[cat] = (categoryIncomes[cat] || 0) + Number(tx.amount || 0);
-    });
-
-    const inflowRows = Object.keys(categoryIncomes).map(cat => ({
-        category: cat,
-        amount: categoryIncomes[cat]
-    })).sort((a, b) => b.amount - a.amount);
-
-    const outflowRows = Object.keys(categoryExpenses).map(cat => ({
-        category: cat,
-        amount: categoryExpenses[cat],
-        ratio: totalInflow > 0 ? ((categoryExpenses[cat] / totalInflow) * 100).toFixed(1) : 0
-    })).sort((a, b) => b.amount - a.amount);
-
-    const burnRate = totalInflow > 0 ? ((totalOutflow / totalInflow) * 100).toFixed(1) : 0;
-    const surplusRate = totalInflow > 0 ? ((surplus / totalInflow) * 100).toFixed(1) : 0;
-    const now = new Date();
-    
-    const handleDownload = () => {
-        if (exportFormat === 'PDF Audit') {
-            window.print();
-        } else if (exportFormat === 'Raw (CSV)') {
-            if (transactions.length === 0) {
-                alert('No data to export!');
-                return;
-            }
-            const headers = ["Date", "Description", "Category", "Type", "Amount", "Account"];
-            const rows = transactions.map(tx => [
-                tx.date,
-                tx.description,
-                tx.category,
-                tx.type,
-                tx.amount,
-                tx.account
-            ]);
-            const csvContent = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
-            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-            const link = document.createElement("a");
-            const url = URL.createObjectURL(blob);
-            link.setAttribute("href", url);
-            link.setAttribute("download", `VaultERP_Export_${now.getFullYear()}_${now.getMonth()+1}.csv`);
-            link.style.visibility = 'hidden';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-        } else {
-            alert('Excel (XLSX) export requires the VaultERP Enterprise plugin.');
+      }
+      filteredTx.forEach((tx) => {
+        if (!tx.date) return;
+        const d = parseTxDate(tx.date);
+        const b = buckets.find((x) => d >= x.start && d <= x.end);
+        if (b) {
+          if (tx.type === 'credit') b.inflow += Number(tx.amount || 0);
+          else b.outflow += Number(tx.amount || 0);
         }
-    };
+      });
+    } else {
+      const monthsCount = range === '3M' ? 3 : range === '6M' ? 6 : 12;
+      for (let i = monthsCount - 1; i >= 0; i--) {
+        const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
+        buckets.push({
+          label: MONTH_NAMES[d.getMonth()],
+          year: d.getFullYear(),
+          month: d.getMonth(),
+          inflow: 0,
+          outflow: 0
+        });
+      }
+      filteredTx.forEach((tx) => {
+        if (!tx.date) return;
+        const d = parseTxDate(tx.date);
+        const b = buckets.find((x) => x.year === d.getFullYear() && x.month === d.getMonth());
+        if (b) {
+          if (tx.type === 'credit') b.inflow += Number(tx.amount || 0);
+          else b.outflow += Number(tx.amount || 0);
+        }
+      });
+    }
 
+    let running = 0;
+    return buckets.map((b) => {
+      const net = b.inflow - b.outflow;
+      running += net;
+      return { ...b, net, cumulative: running };
+    });
+  }, [filteredTx, range]);
+
+  // SVG Geometry
+  const chartW = 720;
+  const chartH = 220;
+  const padX = 36;
+  const padTop = 22;
+  const padBottom = 26;
+  const usableW = chartW - padX * 2;
+  const usableH = chartH - padTop - padBottom;
+  const baseLineY = padTop + usableH;
+
+  const maxFlow = Math.max(...timeSeries.flatMap((b) => [b.inflow, b.outflow]), 1000);
+  const gridMax = Math.ceil(maxFlow / 1000) * 1000;
+
+  const inflowPoints = timeSeries.map((b, i) => ({
+    x: padX + (timeSeries.length > 1 ? (i * usableW) / (timeSeries.length - 1) : usableW / 2),
+    y: padTop + usableH - (b.inflow / gridMax) * usableH
+  }));
+  const outflowPoints = timeSeries.map((b, i) => ({
+    x: padX + (timeSeries.length > 1 ? (i * usableW) / (timeSeries.length - 1) : usableW / 2),
+    y: padTop + usableH - (b.outflow / gridMax) * usableH
+  }));
+
+  const inflowLine = buildSmoothPath(inflowPoints);
+  const outflowLine = buildSmoothPath(outflowPoints);
+  const inflowArea = inflowPoints.length > 0 ? `${inflowLine} L ${inflowPoints[inflowPoints.length - 1].x},${baseLineY} L ${inflowPoints[0].x},${baseLineY} Z` : '';
+  const outflowArea = outflowPoints.length > 0 ? `${outflowLine} L ${outflowPoints[outflowPoints.length - 1].x},${baseLineY} L ${outflowPoints[0].x},${baseLineY} Z` : '';
+
+  // Cumulative Net Balance Curve
+  const cumVals = timeSeries.map((b) => b.cumulative);
+  const cumMin = Math.min(...cumVals, 0);
+  const cumMax = Math.max(...cumVals, 1000);
+  const cumSpan = Math.max(cumMax - cumMin, 1);
+
+  const cumPoints = timeSeries.map((b, i) => ({
+    x: padX + (timeSeries.length > 1 ? (i * usableW) / (timeSeries.length - 1) : usableW / 2),
+    y: padTop + usableH - ((b.cumulative - cumMin) / cumSpan) * usableH
+  }));
+  const cumLine = buildSmoothPath(cumPoints);
+  const cumArea = cumPoints.length > 0 ? `${cumLine} L ${cumPoints[cumPoints.length - 1].x},${baseLineY} L ${cumPoints[0].x},${baseLineY} Z` : '';
+
+  // Category Breakdown
+  const categoryMap = {};
+  debitTx.forEach((tx) => {
+    const cat = tx.category || 'General';
+    categoryMap[cat] = (categoryMap[cat] || 0) + Number(tx.amount || 0);
+  });
+  const categoryList = Object.entries(categoryMap).sort((a, b) => b[1] - a[1]);
+
+  let donutOffset = 0;
+  const donutSegments = categoryList.slice(0, 6).map(([cat, amt], idx) => {
+    const pct = totalOutflow > 0 ? (amt / totalOutflow) * 100 : 0;
+    const seg = { cat, amt, pct, offset: -donutOffset, color: PALETTE[idx % PALETTE.length] };
+    donutOffset += pct;
+    return seg;
+  });
+
+  // 12-Week Daily Spending Heatmap (84 days)
+  const heatmapData = useMemo(() => {
+    const dailyTotals = {};
+    transactions.filter((t) => t.type === 'debit').forEach((tx) => {
+      if (!tx.date) return;
+      const d = parseTxDate(tx.date);
+      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      dailyTotals[key] = (dailyTotals[key] || 0) + Number(tx.amount || 0);
+    });
+
+    const today = new Date();
+    const cells = [];
+    let maxDay = 0;
+    for (let i = 83; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      const amount = dailyTotals[key] || 0;
+      if (amount > maxDay) maxDay = amount;
+      cells.push({
+        key,
+        label: `${d.getDate()} ${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`,
+        amount
+      });
+    }
+    return { cells, maxDay: Math.max(maxDay, 1) };
+  }, [transactions]);
+
+  // Day-of-week Spending Pattern
+  const weekdayTotals = [0, 0, 0, 0, 0, 0, 0];
+  debitTx.forEach((tx) => {
+    if (!tx.date) return;
+    const day = parseTxDate(tx.date).getDay();
+    weekdayTotals[day] += Number(tx.amount || 0);
+  });
+  const maxWeekday = Math.max(...weekdayTotals, 100);
+  const peakDayIdx = weekdayTotals.indexOf(Math.max(...weekdayTotals));
+
+  // Payment Method Breakdown
+  const paymentMap = {};
+  filteredTx.forEach((tx) => {
+    const method = tx.payment_method || 'Other';
+    if (!paymentMap[method]) paymentMap[method] = { amount: 0, count: 0 };
+    paymentMap[method].amount += Number(tx.amount || 0);
+    paymentMap[method].count += 1;
+  });
+  const totalVolume = Object.values(paymentMap).reduce((s, p) => s + p.amount, 0);
+  const paymentList = Object.entries(paymentMap).sort((a, b) => b[1].amount - a[1].amount);
+
+  // Top Merchants Leaderboard
+  const merchantMap = {};
+  debitTx.forEach((tx) => {
+    const name = (tx.purpose || 'General').trim();
+    if (!merchantMap[name]) merchantMap[name] = { amount: 0, count: 0 };
+    merchantMap[name].amount += Number(tx.amount || 0);
+    merchantMap[name].count += 1;
+  });
+  const topMerchants = Object.entries(merchantMap)
+    .sort((a, b) => b[1].amount - a[1].amount)
+    .slice(0, 5);
+  const maxMerchantAmt = topMerchants.length > 0 ? topMerchants[0][1].amount : 1;
+
+  // Semi-Circle Gauge math (radius 70, circumference half = PI * 70 ≈ 219.91)
+  const gaugeRadius = 70;
+  const gaugeHalfCirc = Math.PI * gaugeRadius;
+  const gaugeFillLen = (savingsRateNum / 100) * gaugeHalfCirc;
+  const gaugeColor = savingsRateNum >= 50 ? '#10b981' : savingsRateNum >= 20 ? '#f59e0b' : '#f43f5e';
+  const healthLabel = savingsRateNum >= 50 ? 'Excellent' : savingsRateNum >= 20 ? 'Balanced' : totalInflow === 0 ? 'No Data' : 'High Burn';
+
+  const handleExportCSV = () => {
+    if (filteredTx.length === 0) return;
+    const headers = ['Date', 'Title', 'Category', 'Method', 'Type', 'Amount'];
+    const rows = filteredTx.map((tx) => [
+      tx.date || '',
+      `"${(tx.purpose || '').replace(/"/g, '""')}"`,
+      tx.category || 'General',
+      tx.payment_method || 'Bank',
+      tx.type || 'debit',
+      tx.amount || 0
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `CrownLedger_Analytics_${range}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  if (!isLoaded) {
     return (
-        <div className="flex flex-col w-full h-full bg-surface">
-            <main className="w-full pt-14 flex-1 bg-surface"><div className="flex flex-col w-full">
-<div className="p-margin space-y-space-lg max-w-[1600px] mx-auto w-full">
-{/* ERP Statement Management Control Header */}
-<div className="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-space-md">
-<div className="space-y-1">
-<div className="flex items-center gap-space-sm flex-wrap">
-<span className="font-headline-lg text-headline-lg text-on-surface">Financial Statements &amp; Audited Ledger Reports</span>
-<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-tertiary-container text-on-tertiary-container font-label-sm text-label-sm uppercase tracking-wider">
-<span className="w-1.5 h-1.5 rounded-full bg-on-tertiary-container animate-ping"></span>
-            Statutory Audit Grade
-          </span>
-</div>
-<div className="flex items-center gap-3 text-on-surface-variant font-body-sm text-body-sm flex-wrap">
-<span className="flex items-center gap-1">
-<span className="material-symbols-outlined text-[15px] text-outline">badge</span>
-            Scope: <strong className="text-on-surface font-medium">Primary Account</strong>
-</span>
-<span className="text-outline">/</span>
-<span className="font-numeric-table text-label-sm bg-surface-container px-1.5 py-0.5 rounded text-on-surface">PAN: LINKED</span>
-<span className="text-outline">/</span>
-<span className="flex items-center gap-1 font-label-sm text-label-sm">
-<span className="material-symbols-outlined text-[14px] text-secondary">domain</span>
-            Entity: Personal Fiduciary Core
-          </span>
-</div>
-</div>
-<div className="flex items-center gap-space-sm flex-wrap">
-<button onClick={() => alert('Audit trail logging requires VaultERP Enterprise.')} className="h-8 px-3 bg-surface-container hover:bg-surface-container-high text-on-surface rounded flex items-center gap-1.5 font-body-md text-body-md transition-colors shadow-sm">
-<span className="material-symbols-outlined text-[16px] text-outline">history</span>
-<span>Audit Trail</span>
-</button>
-<button onClick={() => alert('Scheduling automated statements requires VaultERP Enterprise.')} className="h-8 px-3 bg-surface-container hover:bg-surface-container-high text-on-surface rounded flex items-center gap-1.5 font-body-md text-body-md transition-colors shadow-sm">
-<span className="material-symbols-outlined text-[16px] text-secondary">event_repeat</span>
-<span>Schedule Automated Statement</span>
-</button>
-<button onClick={() => alert('Batch export (ZIP) requires VaultERP Enterprise.')} className="h-8 px-3.5 bg-primary hover:bg-primary-container text-on-primary rounded flex items-center gap-1.5 font-body-md text-body-md shadow-sm transition-colors">
-<span className="material-symbols-outlined text-[16px]">archive</span>
-<span>Batch Export (ZIP)</span>
-</button>
-</div>
-</div>
-{/* Ledger Category Tabs Strip */}
-<div className="overflow-x-auto pb-1">
-<div className="flex items-center gap-2 min-w-max bg-surface-container-lowest p-1.5 rounded-lg shadow-sm">
-<button className="px-3.5 py-2 rounded-lg bg-primary text-on-primary font-body-md text-body-md font-medium flex items-center gap-2 shadow-sm">
-<span className="material-symbols-outlined text-[17px]">receipt_long</span>
-<span>Monthly Financial Statement</span>
-<span className="px-1.5 py-0.2 bg-on-primary/20 text-on-primary rounded font-label-sm text-label-sm">Live</span>
-</button>
-<button className="px-3.5 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-body-md text-body-md transition-colors flex items-center gap-2">
-<span className="material-symbols-outlined text-[17px] text-outline">account_balance_wallet</span>
-<span>Cash Flow &amp; Liquidity Report</span>
-</button>
-<button className="px-3.5 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-body-md text-body-md transition-colors flex items-center gap-2">
-<span className="material-symbols-outlined text-[17px] text-outline">checklist_rtl</span>
-<span>Comprehensive Expense Audit</span>
-</button>
-<button className="px-3.5 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-body-md text-body-md transition-colors flex items-center gap-2">
-<span className="material-symbols-outlined text-[17px] text-outline">query_stats</span>
-<span>Category Variance Report</span>
-</button>
-<button className="px-3.5 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-body-md text-body-md transition-colors flex items-center gap-2">
-<span className="material-symbols-outlined text-[17px] text-outline">calculate</span>
-<span>Annual Tax &amp; Capital Gains</span>
-</button>
-<button className="px-3.5 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-body-md text-body-md transition-colors flex items-center gap-2">
-<span className="material-symbols-outlined text-[17px] text-outline">balance</span>
-<span>Balance Sheet &amp; Net Worth</span>
-</button>
-</div>
-</div>
-{/* Main Workspace Split Grid */}
-<div className="grid grid-cols-1 xl:grid-cols-12 gap-space-lg items-start">
-{/* Statement Render Workspace Document Canvas (Left 8 Cols) */}
-<div className="xl:col-span-8 flex flex-col gap-space-md">
-{/* Document Action Micro-Bar */}
-<div className="flex items-center justify-between px-space-md py-2 bg-surface-container rounded-lg font-body-sm text-body-sm text-on-surface-variant">
-<div className="flex items-center gap-3">
-<span className="flex items-center gap-1.5 text-on-surface font-medium">
-<span className="material-symbols-outlined text-[16px] text-secondary">verified</span>
-              Cryptographically Certified PDF Preview
-            </span>
-<span className="text-outline-variant">|</span>
-<span className="font-numeric-table text-label-sm">Checksum: {Math.random().toString(16).slice(2, 10)}</span>
-</div>
-<div className="flex items-center gap-2">
-<button className="p-1 rounded hover:bg-surface-container-high transition-colors" title="Zoom in">
-<span className="material-symbols-outlined text-[18px]">zoom_in</span>
-</button>
-<button className="p-1 rounded hover:bg-surface-container-high transition-colors" title="Zoom out">
-<span className="material-symbols-outlined text-[18px]">zoom_out</span>
-</button>
-<button onClick={() => window.print()} className="p-1 rounded hover:bg-surface-container-high transition-colors" title="Print document">
-<span className="material-symbols-outlined text-[18px]">print</span>
-</button>
-<button className="p-1 rounded hover:bg-surface-container-high transition-colors" title="Fullscreen view">
-<span className="material-symbols-outlined text-[18px]">fullscreen</span>
-</button>
-</div>
-</div>
-{/* Rendered Physical Ledger Sheet */}
-<div className="bg-surface-container-lowest rounded-xl shadow-md p-6 sm:p-10 space-y-8 relative overflow-hidden">
-{/* Watermark Ledger Accent */}
-<div className="absolute right-6 top-8 opacity-5 select-none pointer-events-none text-right">
-<div className="font-label-sm text-[72px] font-bold leading-none tracking-tighter text-on-surface">VAULT-ERP</div>
-<div className="font-label-sm text-[16px] uppercase tracking-widest text-on-surface">OFFICIAL AUDIT REPORT</div>
-</div>
-{/* Document Top Meta Section */}
-<div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 pb-6 border-b-2 border-surface-container-high">
-<div className="space-y-2">
-<div className="flex items-center gap-2">
-<span className="px-2 py-0.5 rounded bg-primary text-on-primary font-label-caps text-label-caps">FORM 16A-EQUIV</span>
-<span className="font-label-sm text-label-sm text-on-surface-variant font-numeric-table">REF: VLT-{now.getFullYear()}-{now.getMonth()+1}-DYNAMIC</span>
-</div>
-<h1 className="font-headline-xl text-headline-xl text-on-surface">VaultERP Consolidated Personal Statement</h1>
-<p className="font-body-md text-body-md text-on-surface-variant">Accounting Period: Current Ledger Cycle</p>
-</div>
-<div className="bg-surface-container-low p-4 rounded-lg text-right sm:min-w-[210px] space-y-1">
-<div className="font-label-caps text-label-caps text-outline uppercase">Generated On</div>
-<div className="font-numeric-table text-body-md font-semibold text-on-surface">{now.toLocaleString()}</div>
-<div className="font-label-sm text-label-sm text-secondary">Verified by Vault Ledger Engine</div>
-<div className="pt-1 text-on-surface-variant font-numeric-table text-[11px]">Reporting Currency: INR (₹)</div>
-</div>
-</div>
-{/* High-Level Financial Pulse Strip */}
-<div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-<div className="p-4 bg-surface-container-low rounded-lg">
-<div className="font-label-caps text-label-caps text-outline uppercase">Total Inflows (A)</div>
-<div className="font-numeric-metric text-numeric-metric text-on-surface mt-1">₹{totalInflow.toLocaleString()}</div>
-</div>
-<div className="p-4 bg-surface-container-low rounded-lg">
-<div className="font-label-caps text-label-caps text-outline uppercase">Operating Outflows (B)</div>
-<div className="font-numeric-metric text-numeric-metric text-error mt-1">₹{totalOutflow.toLocaleString()}</div>
-<div className="flex items-center gap-1 mt-1 text-on-surface-variant font-label-sm text-label-sm font-numeric-table">
-<span className="material-symbols-outlined text-[14px]">check_circle</span>
-<span>{burnRate}% burn of gross inflow</span>
-</div>
-</div>
-<div className="p-4 bg-secondary-container/10 rounded-lg">
-<div className="font-label-caps text-label-caps text-secondary uppercase font-semibold">Net Capital Surplus (C)</div>
-<div className="font-numeric-metric text-numeric-metric text-secondary mt-1">₹{surplus.toLocaleString()}</div>
-<div className="flex items-center gap-1 mt-1 text-on-tertiary-container font-label-sm text-label-sm font-numeric-table">
-<span className="material-symbols-outlined text-[14px]">trending_up</span>
-<span>{surplusRate}% capital savings conversion</span>
-</div>
-</div>
-</div>
-{/* Section A: Gross Receipts & Inflows Table */}
-<div className="space-y-3">
-<div className="flex items-center justify-between pb-1">
-<div className="flex items-center gap-2">
-<span className="w-5 h-5 rounded bg-primary text-on-primary font-numeric-table text-label-sm flex items-center justify-center font-bold">A</span>
-<h2 className="font-headline-md text-headline-md text-on-surface uppercase tracking-wide">Gross Receipts &amp; Institutional Inflows</h2>
-</div>
-<span className="font-label-sm text-label-sm text-outline uppercase">{inflowRows.length} Verified Inflow Streams</span>
-</div>
-<div className="overflow-hidden rounded-lg bg-surface-container-lowest">
-<table className="w-full text-left">
-<thead className="bg-surface-container-low text-outline font-label-caps text-label-caps uppercase">
-<tr>
-<th className="py-2.5 px-4">Category Source</th>
-<th className="py-2.5 px-4 text-right">Amount (₹)</th>
-</tr>
-</thead>
-<tbody className="font-body-md text-body-md text-on-surface">
-{inflowRows.map((row, idx) => (
-    <tr key={idx} className="hover:bg-surface-container-low/50 transition-colors border-b border-surface-container last:border-0">
-        <td className="py-2.5 px-4 font-medium flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-secondary"></span>
-            {row.category}
-        </td>
-        <td className="py-2.5 px-4 text-right font-numeric-table font-semibold">₹{row.amount.toLocaleString()}</td>
-    </tr>
-))}
-{inflowRows.length === 0 && (
-    <tr>
-        <td colSpan="2" className="py-4 px-4 text-center text-outline font-body-md">No inflow records found for this period.</td>
-    </tr>
-)}
-<tr className="bg-surface-container-low font-semibold text-on-surface">
-<td className="py-2.5 px-4 text-right uppercase font-label-caps text-label-caps tracking-wider">Subtotal: Total Gross Inflows (A)</td>
-<td className="py-2.5 px-4 text-right font-numeric-table text-headline-md text-on-surface">₹{totalInflow.toLocaleString()}</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-{/* Section B: Operating Outflows & Living Expenditures Table */}
-<div className="space-y-3">
-<div className="flex items-center justify-between pb-1">
-<div className="flex items-center gap-2">
-<span className="w-5 h-5 rounded bg-outline text-on-primary font-numeric-table text-label-sm flex items-center justify-center font-bold">B</span>
-<h2 className="font-headline-md text-headline-md text-on-surface uppercase tracking-wide">Operating Outflows &amp; Living Expenditures</h2>
-</div>
-<span className="font-label-sm text-label-sm text-outline uppercase">{outflowRows.length} Monitored Budget Ledgers</span>
-</div>
-<div className="overflow-hidden rounded-lg bg-surface-container-lowest">
-<table className="w-full text-left">
-<thead className="bg-surface-container-low text-outline font-label-caps text-label-caps uppercase">
-<tr>
-<th className="py-2.5 px-4">Cost Center Description</th>
-<th className="py-2.5 px-4">Budget Ratio</th>
-<th className="py-2.5 px-4 text-right">Debit Amount (₹)</th>
-</tr>
-</thead>
-<tbody className="font-body-md text-body-md text-on-surface">
-{outflowRows.map((row, idx) => (
-    <tr key={idx} className="hover:bg-surface-container-low/50 transition-colors border-b border-surface-container last:border-0">
-        <td className="py-2 px-4 font-medium flex items-center gap-2">
-            <span className="material-symbols-outlined text-[16px] text-outline">payments</span>
-            {row.category}
-        </td>
-        <td className="py-2 px-4 text-body-sm font-numeric-table text-on-surface-variant">{row.ratio}% of inflow</td>
-        <td className="py-2 px-4 text-right font-numeric-table font-semibold">₹{row.amount.toLocaleString()}</td>
-    </tr>
-))}
-{outflowRows.length === 0 && (
-    <tr>
-        <td colSpan="3" className="py-4 px-4 text-center text-outline font-body-md">No outflow records found for this period.</td>
-    </tr>
-)}
-<tr className="bg-surface-container-low font-semibold text-on-surface">
-<td className="py-2.5 px-4 text-right uppercase font-label-caps text-label-caps tracking-wider" colSpan="2">Subtotal: Total Operating Outflows (B)</td>
-<td className="py-2.5 px-4 text-right font-numeric-table text-headline-md text-error">₹{totalOutflow.toLocaleString()}</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-{/* Section C: Net Capital Surplus & Systematic Deployment */}
-<div className="space-y-3">
-<div className="flex items-center justify-between pb-1">
-<div className="flex items-center gap-2">
-<span className="w-5 h-5 rounded bg-on-tertiary-container text-on-primary font-numeric-table text-label-sm flex items-center justify-center font-bold">C</span>
-<h2 className="font-headline-md text-headline-md text-on-surface uppercase tracking-wide">Net Capital Surplus &amp; Systematic Deployment</h2>
-</div>
-</div>
-<div className="p-4 bg-surface-container rounded-lg space-y-3">
-<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-surface-container-lowest rounded-lg">
-<div>
-<div className="font-body-md text-body-md font-semibold text-on-surface">Operating Ledger Surplus (A - B)</div>
-<div className="font-body-sm text-body-sm text-on-surface-variant">Net unencumbered capital generated</div>
-</div>
-<div className="text-right font-numeric-metric text-numeric-metric text-secondary font-semibold">₹{surplus.toLocaleString()}</div>
-</div>
-<div className="grid grid-cols-1 md:grid-cols-1 gap-3">
-<div className="p-3 bg-surface-container-lowest rounded-lg space-y-1">
-<div className="flex items-center justify-between font-label-caps text-label-caps text-outline uppercase">
-<span>Unallocated Buffer</span>
-<span className="text-secondary">Available</span>
-</div>
-<div className="font-numeric-table text-headline-md font-semibold text-on-surface">₹{surplus.toLocaleString()}</div>
-<div className="text-on-surface-variant font-body-sm text-[11px]">Residual in primary account</div>
-</div>
-</div>
-</div>
-</div>
-{/* Document Attestation & Digital Footprint */}
-<div className="pt-6 border-t-2 border-surface-container-high flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-on-surface-variant font-body-sm text-body-sm">
-<div className="space-y-1">
-<div className="font-label-caps text-label-caps text-outline uppercase">Statutory Disclaimer &amp; Integrity Notice</div>
-<p className="text-[11px] leading-relaxed max-w-xl text-outline">
-                Compiled via automated Open Banking Aggregator API under RBI Account Aggregator framework. All figures are verified against institutional clearing house data feeds. VaultERP carries zero unverified reconciliation logs for this billing cycle.
-              </p>
-</div>
-<div className="flex items-center gap-3 bg-surface-container-low p-2 rounded-lg shrink-0">
-<div className="w-8 h-8 rounded bg-primary text-on-primary flex items-center justify-center">
-<span className="material-symbols-outlined text-[18px]">fingerprint</span>
-</div>
-<div className="text-left leading-tight">
-<div className="font-label-caps text-label-caps text-on-surface uppercase">Digital Key ID</div>
-<div className="font-numeric-table text-[10px] text-outline">SHA256: {Math.random().toString(16).slice(2, 10)}</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-{/* Export & Compliance Sidebar Control Panel (Right 4 Cols) */}
-<div className="xl:col-span-4 space-y-space-lg">
-{/* Output Config & Compliance Settings */}
-<div className="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm space-y-space-md">
-<div className="flex items-center justify-between">
-<span className="font-headline-md text-headline-md text-on-surface">Export &amp; Dispatch</span>
-<span className="px-2 py-0.5 rounded bg-surface-container text-outline font-label-sm text-label-sm">ERP</span>
-</div>
-{/* Format Chooser Segmented Pill */}
-<div className="space-y-1.5">
-<label className="font-label-caps text-label-caps text-outline uppercase">Select Export Schema Format</label>
-<div className="grid grid-cols-3 gap-1 bg-surface-container p-1 rounded-lg">
-<button onClick={() => setExportFormat('PDF Audit')} className={`py-1.5 px-2 rounded-md font-body-sm text-body-sm text-center ${exportFormat === 'PDF Audit' ? 'bg-surface-container-lowest font-semibold text-on-surface shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`}>PDF Audit</button>
-<button onClick={() => setExportFormat('Excel (XLSX)')} className={`py-1.5 px-2 rounded-md font-body-sm text-body-sm text-center ${exportFormat === 'Excel (XLSX)' ? 'bg-surface-container-lowest font-semibold text-on-surface shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`}>Excel (XLSX)</button>
-<button onClick={() => setExportFormat('Raw (CSV)')} className={`py-1.5 px-2 rounded-md font-body-sm text-body-sm text-center ${exportFormat === 'Raw (CSV)' ? 'bg-surface-container-lowest font-semibold text-on-surface shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`}>Raw (CSV)</button>
-</div>
-</div>
-{/* Compliance Toggles Checklist */}
-<div className="space-y-2.5 pt-1">
-<label className="font-label-caps text-label-caps text-outline uppercase block">Ledger Verification Options</label>
-<label className="flex items-center justify-between p-2.5 rounded-lg bg-surface-container-low cursor-pointer hover:bg-surface-container transition-colors">
-<div className="flex items-center gap-2.5">
-<input defaultChecked className="accent-secondary w-4 h-4 rounded" type="checkbox"/>
-<span className="font-body-md text-body-md text-on-surface">Include Merchant GST Invoices</span>
-</div>
-<span className="font-label-sm text-label-sm text-outline font-numeric-table">18 Attachments</span>
-</label>
-<label className="flex items-center justify-between p-2.5 rounded-lg bg-surface-container-low cursor-pointer hover:bg-surface-container transition-colors">
-<div className="flex items-center gap-2.5">
-<input defaultChecked className="accent-secondary w-4 h-4 rounded" type="checkbox"/>
-<span className="font-body-md text-body-md text-on-surface">Mask Account &amp; Card Numbers</span>
-</div>
-<span className="material-symbols-outlined text-[16px] text-on-tertiary-container">security</span>
-</label>
-<label className="flex items-center justify-between p-2.5 rounded-lg bg-surface-container-low cursor-pointer hover:bg-surface-container transition-colors">
-<div className="flex items-center gap-2.5">
-<input defaultChecked className="accent-secondary w-4 h-4 rounded" type="checkbox"/>
-<span className="font-body-md text-body-md text-on-surface">Sign with Vault Digital PKI</span>
-</div>
-<span className="material-symbols-outlined text-[16px] text-secondary">verified</span>
-</label>
-</div>
-{/* Primary CTAs */}
-<div className="space-y-2 pt-2">
-<button onClick={handleDownload} className="w-full h-10 px-4 bg-secondary hover:bg-on-secondary-fixed-variant text-on-secondary rounded flex items-center justify-center gap-2 font-body-md text-body-md font-semibold shadow-sm transition-colors">
-<span className="material-symbols-outlined text-[18px]">download</span>
-<span>{exportFormat === 'PDF Audit' ? 'Download Formal Statement (PDF)' : exportFormat === 'Raw (CSV)' ? 'Download Ledger Data (CSV)' : 'Download Excel Statement'}</span>
-</button>
-<button onClick={() => alert('Feature requires email integration setup.')} className="w-full h-9 px-4 bg-surface-container hover:bg-surface-container-high text-on-surface rounded flex items-center justify-center gap-2 font-body-md text-body-md font-medium transition-colors">
-<span className="material-symbols-outlined text-[18px] text-secondary">send</span>
-<span>Email to Tax Accountant (CA)</span>
-</button>
-</div>
-{/* Certified Recipient Note */}
-<div className="p-3 bg-surface-container rounded-lg flex items-start gap-2.5">
-<span className="material-symbols-outlined text-secondary text-[18px] shrink-0 mt-0.5">mark_email_read</span>
-<div className="space-y-0.5 leading-tight">
-<span className="font-body-sm text-body-sm font-semibold text-on-surface block">Designated CA: Rajesh Kapadia &amp; Co.</span>
-<span className="font-numeric-table text-label-sm text-outline truncate block">rajesh@kapadiatax.in (Pre-authorized)</span>
-</div>
-</div>
-</div>
-{/* Statement Archive & Generation History */}
-<div className="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm space-y-space-md">
-<div className="flex items-center justify-between">
-<span className="font-headline-md text-headline-md text-on-surface">Audit Statement Archive</span>
-<span className="font-label-sm text-label-sm text-outline font-numeric-table">3 Past Periods</span>
-</div>
-<div className="space-y-2">
-{/* September 2024 */}
-<div className="p-3 rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors flex items-center justify-between">
-<div className="flex items-center gap-3 min-w-0">
-<div className="w-8 h-8 rounded bg-surface-container-highest flex items-center justify-center shrink-0">
-<span className="material-symbols-outlined text-secondary text-[18px]">picture_as_pdf</span>
-</div>
-<div className="min-w-0">
-<div className="font-body-md text-body-md font-semibold text-on-surface truncate">September Statement</div>
-<div className="font-numeric-table text-label-sm text-outline flex items-center gap-2">
-<span>2.4 MB</span>
-<span>•</span>
-<span>Ref: VLT-2024-09-K311</span>
-</div>
-</div>
-</div>
-<button onClick={() => alert('Downloading archived statements requires VaultERP Enterprise.')} className="h-7 w-7 rounded flex items-center justify-center hover:bg-surface-container-highest text-on-surface-variant transition-colors" title="Download Sep 2024">
-<span className="material-symbols-outlined text-[18px]">download</span>
-</button>
-</div>
-{/* August 2024 */}
-<div className="p-3 rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors flex items-center justify-between">
-<div className="flex items-center gap-3 min-w-0">
-<div className="w-8 h-8 rounded bg-surface-container-highest flex items-center justify-center shrink-0">
-<span className="material-symbols-outlined text-secondary text-[18px]">picture_as_pdf</span>
-</div>
-<div className="min-w-0">
-<div className="font-body-md text-body-md font-semibold text-on-surface truncate">August Statement</div>
-<div className="font-numeric-table text-label-sm text-outline flex items-center gap-2">
-<span>2.1 MB</span>
-<span>•</span>
-<span>Ref: VLT-2024-08-H092</span>
-</div>
-</div>
-</div>
-<button onClick={() => alert('Downloading archived statements requires VaultERP Enterprise.')} className="h-7 w-7 rounded flex items-center justify-center hover:bg-surface-container-highest text-on-surface-variant transition-colors" title="Download Aug 2024">
-<span className="material-symbols-outlined text-[18px]">download</span>
-</button>
-</div>
-{/* July 2024 */}
-<div className="p-3 rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors flex items-center justify-between">
-<div className="flex items-center gap-3 min-w-0">
-<div className="w-8 h-8 rounded bg-surface-container-highest flex items-center justify-center shrink-0">
-<span className="material-symbols-outlined text-secondary text-[18px]">picture_as_pdf</span>
-</div>
-<div className="min-w-0">
-<div className="font-body-md text-body-md font-semibold text-on-surface truncate">July Statement</div>
-<div className="font-numeric-table text-label-sm text-outline flex items-center gap-2">
-<span>2.8 MB</span>
-<span>•</span>
-<span>Ref: VLT-2024-07-G440</span>
-</div>
-</div>
-</div>
-<button onClick={() => alert('Downloading archived statements requires VaultERP Enterprise.')} className="h-7 w-7 rounded flex items-center justify-center hover:bg-surface-container-highest text-on-surface-variant transition-colors" title="Download Jul 2024">
-<span className="material-symbols-outlined text-[18px]">download</span>
-</button>
-</div>
-</div>
-<button onClick={() => alert('Historical archives require VaultERP Enterprise.')} className="w-full py-2 text-center text-secondary hover:text-on-secondary-fixed-variant font-body-sm text-body-sm font-medium transition-colors">
-            Access Historical 5-Year Deep Archives →
-          </button>
-</div>
-{/* Security & Audit Telemetry Status */}
-<div className="p-space-md bg-surface-container-low rounded-xl space-y-2">
-<div className="flex items-center justify-between">
-<span className="font-label-caps text-label-caps text-outline uppercase">Fiduciary Guard Status</span>
-<span className="w-2 h-2 rounded-full bg-on-tertiary-container"></span>
-</div>
-<p className="text-on-surface-variant font-body-sm text-body-sm leading-relaxed">
-            All records stored on write-once-read-many (WORM) compliant encrypted storage nodes under Indian IT Act &amp; SEBI guidelines.
-          </p>
-</div>
-</div>
-</div>
-</div>
-</div></main>
+      <div className="w-full max-w-[1440px] mx-auto px-4 md:px-8 py-6 space-y-6">
+        <div className="flex items-center justify-between">
+          <div className="space-y-2">
+            <div className="h-7 w-40 rounded-lg skeleton-shimmer" />
+            <div className="h-4 w-64 rounded skeleton-shimmer" />
+          </div>
+          <div className="h-10 w-56 rounded-xl skeleton-shimmer" />
         </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className={`${CARD_SURFACE} p-5 h-32 flex flex-col justify-between`}>
+              <div className="h-4 w-24 rounded skeleton-shimmer" />
+              <div className="h-7 w-32 rounded-lg skeleton-shimmer" />
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className={`lg:col-span-8 ${CARD_SURFACE} p-6 h-80`}>
+            <div className="h-full w-full rounded-xl skeleton-shimmer" />
+          </div>
+          <div className={`lg:col-span-4 ${CARD_SURFACE} p-6 h-80`}>
+            <div className="h-full w-full rounded-xl skeleton-shimmer" />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className={`lg:col-span-7 ${CARD_SURFACE} p-6 h-64`}>
+            <div className="h-full w-full rounded-xl skeleton-shimmer" />
+          </div>
+          <div className={`lg:col-span-5 ${CARD_SURFACE} p-6 h-64`}>
+            <div className="h-full w-full rounded-xl skeleton-shimmer" />
+          </div>
+        </div>
+      </div>
     );
+  }
+
+  const activePoint = hoveredIdx !== null ? timeSeries[hoveredIdx] : null;
+  const activeCumPoint = hoveredCumIdx !== null ? timeSeries[hoveredCumIdx] : null;
+  const gridStroke = theme === 'dark' ? 'rgba(255,255,255,0.06)' : '#e2e8f0';
+
+  const getHeatCellClass = (amt) => {
+    if (amt <= 0) return 'bg-slate-100 dark:bg-white/[0.04]';
+    const ratio = amt / heatmapData.maxDay;
+    if (ratio < 0.25) return 'bg-amber-200 dark:bg-amber-500/25';
+    if (ratio < 0.5) return 'bg-amber-300 dark:bg-amber-500/50';
+    if (ratio < 0.75) return 'bg-amber-400 dark:bg-amber-400/75';
+    return 'bg-amber-500 dark:bg-amber-400';
+  };
+
+  return (
+    <div className="w-full max-w-[1440px] mx-auto px-4 md:px-8 py-6 space-y-6">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-[24px] font-bold text-slate-900 dark:text-white tracking-tight">Analytics</h1>
+          <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
+            Interactive cash flow splines, savings health gauge, spending heatmap, and merchant insights
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center bg-slate-100 dark:bg-[#11151E] p-1 rounded-xl border border-slate-200/80 dark:border-white/[0.08]">
+            {['30D', '3M', '6M', '1Y', 'ALL'].map((tf) => (
+              <button
+                key={tf}
+                type="button"
+                onClick={() => {
+                  setRange(tf);
+                  setHoveredIdx(null);
+                  setHoveredCumIdx(null);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
+                  range === tf
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            className="h-10 px-3.5 bg-white dark:bg-[#11151E] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 rounded-xl text-[13px] font-semibold flex items-center gap-2 shadow-sm dark:shadow-none cursor-pointer"
+          >
+            <LuDownload className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+            <span>CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="h-10 px-3.5 bg-slate-900 dark:bg-white text-white dark:text-slate-950 rounded-xl text-[13px] font-bold flex items-center gap-2 shadow-sm cursor-pointer"
+          >
+            <LuPrinter className="w-4 h-4" />
+            <span>Print PDF</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI STRIP WITH MINI SPARKLINES */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        <div className={`${CARD_SURFACE} p-5 flex items-center justify-between gap-3`}>
+          <div>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <LuArrowDownLeft className="w-3.5 h-3.5 text-emerald-500" />
+              Total Inflow
+            </span>
+            <div className="text-[24px] font-bold text-slate-900 dark:text-white font-tabular mt-1.5">
+              ₹{totalInflow.toLocaleString('en-IN')}
+            </div>
+            <span className="text-[11.5px] text-emerald-600 dark:text-emerald-400 font-medium">
+              {filteredTx.filter((t) => t.type === 'credit').length} receipts
+            </span>
+          </div>
+          <MiniSparkline values={timeSeries.map((b) => b.inflow)} color="#10b981" />
+        </div>
+
+        <div className={`${CARD_SURFACE} p-5 flex items-center justify-between gap-3`}>
+          <div>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <LuArrowUpRight className="w-3.5 h-3.5 text-amber-500" />
+              Total Outflow
+            </span>
+            <div className="text-[24px] font-bold text-slate-900 dark:text-white font-tabular mt-1.5">
+              ₹{totalOutflow.toLocaleString('en-IN')}
+            </div>
+            <span className="text-[11.5px] text-amber-600 dark:text-amber-400 font-medium">
+              {burnRate}% of inflow
+            </span>
+          </div>
+          <MiniSparkline values={timeSeries.map((b) => b.outflow)} color="#f59e0b" />
+        </div>
+
+        <div className={`${CARD_SURFACE} p-5 flex items-center justify-between gap-3`}>
+          <div>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <LuTrendingUp className="w-3.5 h-3.5 text-indigo-500" />
+              Net Savings
+            </span>
+            <div className={`text-[24px] font-bold font-tabular mt-1.5 ${netSavings >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+              {netSavings >= 0 ? '+' : '-'}₹{Math.abs(netSavings).toLocaleString('en-IN')}
+            </div>
+            <span className="text-[11.5px] text-slate-500">{savingsRate}% retention</span>
+          </div>
+          <MiniSparkline values={timeSeries.map((b) => Math.max(b.cumulative, 0))} color="#6366f1" />
+        </div>
+
+        <div className={`${CARD_SURFACE} p-5 flex items-center justify-between gap-3`}>
+          <div>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <LuActivity className="w-3.5 h-3.5 text-rose-500" />
+              Daily Avg Spend
+            </span>
+            <div className="text-[24px] font-bold text-slate-900 dark:text-white font-tabular mt-1.5">
+              ₹{avgDailySpend.toLocaleString('en-IN')}
+            </div>
+            <span className="text-[11.5px] text-slate-500 font-tabular">
+              Max single: ₹{largestExpense.toLocaleString('en-IN')}
+            </span>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 flex items-center justify-center shrink-0">
+            <LuFlame className="w-5 h-5" />
+          </div>
+        </div>
+      </div>
+
+      {/* ROW 1: SMOOTH SPLINE AREA CHART + SAVINGS HEALTH GAUGE */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Smooth Interactive Spline Area Chart */}
+        <div className={`lg:col-span-8 ${CARD_SURFACE} p-6 flex flex-col justify-between`}>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 className="text-[16px] font-bold text-slate-900 dark:text-white">Cash Flow Spline</h2>
+              <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">
+                Toggle series or hover points to inspect period metrics
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {activePoint ? (
+                <div className="flex items-center gap-3 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#090B10] border border-slate-200/80 dark:border-white/[0.08] text-[12px] font-tabular">
+                  <span className="font-bold text-slate-900 dark:text-white">{activePoint.label}</span>
+                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold">+₹{activePoint.inflow.toLocaleString('en-IN')}</span>
+                  <span className="text-amber-600 dark:text-amber-400 font-semibold">-₹{activePoint.outflow.toLocaleString('en-IN')}</span>
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowInflow((v) => !v)}
+                    className={`px-2.5 py-1 rounded-lg text-[11.5px] font-semibold flex items-center gap-1.5 border transition-all cursor-pointer ${
+                      showInflow
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                        : 'bg-transparent border-slate-200 dark:border-white/[0.08] text-slate-400 opacity-60'
+                    }`}
+                  >
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    Income
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowOutflow((v) => !v)}
+                    className={`px-2.5 py-1 rounded-lg text-[11.5px] font-semibold flex items-center gap-1.5 border transition-all cursor-pointer ${
+                      showOutflow
+                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400'
+                        : 'bg-transparent border-slate-200 dark:border-white/[0.08] text-slate-400 opacity-60'
+                    }`}
+                  >
+                    <span className="w-2 h-2 rounded-full bg-amber-400" />
+                    Expenses
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="w-full h-60 relative">
+            <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full h-full overflow-visible" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="analyticsInflowGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.3" />
+                  <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+                </linearGradient>
+                <linearGradient id="analyticsOutflowGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.28" />
+                  <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.0" />
+                </linearGradient>
+              </defs>
+
+              {[0, 0.5, 1].map((ratio, idx) => {
+                const y = padTop + usableH * ratio;
+                const val = Math.round(gridMax * (1 - ratio));
+                return (
+                  <g key={idx}>
+                    <line x1={padX} x2={chartW - padX} y1={y} y2={y} stroke={gridStroke} strokeDasharray={ratio === 1 ? '' : '4 4'} />
+                    <text x={padX - 6} y={y + 4} textAnchor="end" fontSize="10" fill="#94a3b8" fontFamily="JetBrains Mono">
+                      {val >= 1000 ? `${(val / 1000).toFixed(0)}k` : val}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {showInflow && inflowArea && <path d={inflowArea} fill="url(#analyticsInflowGrad)" />}
+              {showOutflow && outflowArea && <path d={outflowArea} fill="url(#analyticsOutflowGrad)" />}
+              {showInflow && inflowLine && <path d={inflowLine} fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" />}
+              {showOutflow && outflowLine && <path d={outflowLine} fill="none" stroke="#f59e0b" strokeWidth="2.5" strokeLinecap="round" />}
+
+              {timeSeries.map((b, i) => {
+                const ptIn = inflowPoints[i];
+                const ptOut = outflowPoints[i];
+                const isHover = hoveredIdx === i;
+                return (
+                  <g
+                    key={i}
+                    onMouseEnter={() => setHoveredIdx(i)}
+                    onMouseLeave={() => setHoveredIdx(null)}
+                    className="cursor-pointer"
+                  >
+                    {isHover && (
+                      <line x1={ptIn.x} x2={ptIn.x} y1={padTop} y2={baseLineY} stroke="#f59e0b" strokeOpacity="0.45" strokeDasharray="3 3" />
+                    )}
+                    <rect
+                      x={ptIn.x - usableW / (Math.max(timeSeries.length, 2) * 2)}
+                      y={padTop}
+                      width={usableW / Math.max(timeSeries.length - 1, 1)}
+                      height={usableH}
+                      fill="transparent"
+                    />
+                    {showInflow && (
+                      <circle cx={ptIn.x} cy={ptIn.y} r={isHover ? 5.5 : 3} fill="#10b981" stroke={theme === 'dark' ? '#11151E' : '#ffffff'} strokeWidth="2" />
+                    )}
+                    {showOutflow && (
+                      <circle cx={ptOut.x} cy={ptOut.y} r={isHover ? 5.5 : 3} fill="#f59e0b" stroke={theme === 'dark' ? '#11151E' : '#ffffff'} strokeWidth="2" />
+                    )}
+                    <text x={ptIn.x} y={chartH - 6} textAnchor="middle" fontSize="10.5" fill={isHover ? '#f59e0b' : '#94a3b8'} fontWeight={isHover ? '700' : '500'}>
+                      {b.label}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+        </div>
+
+        {/* Financial Health Semi-Circle Gauge */}
+        <div className={`lg:col-span-4 ${CARD_SURFACE} p-6 flex flex-col justify-between`}>
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-[16px] font-bold text-slate-900 dark:text-white">Savings Health</h2>
+              <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">Retention ratio gauge</p>
+            </div>
+            <LuGauge className="w-5 h-5 text-amber-500 dark:text-amber-400" />
+          </div>
+
+          <div className="flex flex-col items-center justify-center my-4">
+            <div className="relative w-52 h-32 flex items-end justify-center">
+              <svg viewBox="0 0 180 105" className="w-full h-full overflow-visible">
+                {/* Background Arc */}
+                <path
+                  d="M 20 90 A 70 70 0 0 1 160 90"
+                  fill="none"
+                  stroke={theme === 'dark' ? 'rgba(255,255,255,0.08)' : '#e2e8f0'}
+                  strokeWidth="14"
+                  strokeLinecap="round"
+                />
+                {/* Active Progress Arc */}
+                <path
+                  d="M 20 90 A 70 70 0 0 1 160 90"
+                  fill="none"
+                  stroke={gaugeColor}
+                  strokeWidth="14"
+                  strokeLinecap="round"
+                  strokeDasharray={`${gaugeFillLen} ${gaugeHalfCirc}`}
+                />
+              </svg>
+              <div className="absolute bottom-2 flex flex-col items-center text-center">
+                <span className="text-[28px] font-extrabold text-slate-900 dark:text-white font-tabular leading-none">
+                  {savingsRate}%
+                </span>
+                <span
+                  className="text-[11px] font-bold uppercase tracking-wider mt-1.5 px-2.5 py-0.5 rounded-full"
+                  style={{ backgroundColor: `${gaugeColor}20`, color: gaugeColor }}
+                >
+                  {healthLabel}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-100 dark:border-white/[0.06] text-center">
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#090B10]">
+              <span className="text-[10.5px] uppercase tracking-wider text-slate-400 block">Burn Ratio</span>
+              <span className="text-[15px] font-bold text-slate-900 dark:text-white font-tabular">{burnRate}%</span>
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#090B10]">
+              <span className="text-[10.5px] uppercase tracking-wider text-slate-400 block">Target</span>
+              <span className="text-[15px] font-bold text-emerald-600 dark:text-emerald-400 font-tabular">50.0%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ROW 2: 12-WEEK SPENDING ACTIVITY HEATMAP + CUMULATIVE NET BALANCE */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* 12-Week Spending Heatmap */}
+        <div className={`lg:col-span-6 ${CARD_SURFACE} p-6 flex flex-col justify-between`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-[15.5px] font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <LuCalendarDays className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+                <span>12-Week Spending Heatmap</span>
+              </h2>
+              <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">Daily spend intensity over the last 84 days</p>
+            </div>
+            {hoveredDayCell ? (
+              <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#090B10] border border-slate-200 dark:border-white/[0.08] text-[11.5px] font-tabular font-semibold text-slate-800 dark:text-white">
+                {hoveredDayCell.label}: ₹{hoveredDayCell.amount.toLocaleString('en-IN')}
+              </span>
+            ) : (
+              <div className="flex items-center gap-1 text-[10.5px] text-slate-400">
+                <span>Less</span>
+                <span className="w-3 h-3 rounded-sm bg-slate-100 dark:bg-white/[0.04]" />
+                <span className="w-3 h-3 rounded-sm bg-amber-200 dark:bg-amber-500/25" />
+                <span className="w-3 h-3 rounded-sm bg-amber-300 dark:bg-amber-500/50" />
+                <span className="w-3 h-3 rounded-sm bg-amber-500 dark:bg-amber-400" />
+                <span>More</span>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-12 gap-1.5 my-2">
+            {heatmapData.cells.map((cell) => (
+              <div
+                key={cell.key}
+                onMouseEnter={() => setHoveredDayCell(cell)}
+                onMouseLeave={() => setHoveredDayCell(null)}
+                className={`aspect-square rounded-[5px] transition-transform hover:scale-125 cursor-pointer ${getHeatCellClass(cell.amount)}`}
+              />
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-white/[0.06] text-[11.5px] text-slate-500">
+            <span>84-day rolling window</span>
+            <span className="font-tabular">
+              Peak day: <strong className="text-slate-900 dark:text-white">₹{Math.round(heatmapData.maxDay === 1 && totalOutflow === 0 ? 0 : heatmapData.maxDay).toLocaleString('en-IN')}</strong>
+            </span>
+          </div>
+        </div>
+
+        {/* Cumulative Net Balance Curve */}
+        <div className={`lg:col-span-6 ${CARD_SURFACE} p-6 flex flex-col justify-between`}>
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-[15.5px] font-bold text-slate-900 dark:text-white">Cumulative Wealth Curve</h2>
+              <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">Net balance trajectory over {range}</p>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-[12px] font-bold font-tabular">
+              {activeCumPoint
+                ? `${activeCumPoint.label}: ₹${activeCumPoint.cumulative.toLocaleString('en-IN')}`
+                : `${netSavings >= 0 ? '+' : '-'}₹${Math.abs(netSavings).toLocaleString('en-IN')}`}
+            </span>
+          </div>
+
+          <div className="w-full h-44">
+            <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full h-full overflow-visible" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="cumBalanceGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#6366f1" stopOpacity="0.34" />
+                  <stop offset="100%" stopColor="#6366f1" stopOpacity="0.0" />
+                </linearGradient>
+              </defs>
+              <line x1={padX} x2={chartW - padX} y1={baseLineY} y2={baseLineY} stroke={gridStroke} />
+              {cumArea && <path d={cumArea} fill="url(#cumBalanceGrad)" />}
+              {cumLine && <path d={cumLine} fill="none" stroke="#6366f1" strokeWidth="2.8" strokeLinecap="round" />}
+              {cumPoints.map((pt, i) => {
+                const isH = hoveredCumIdx === i;
+                return (
+                  <g
+                    key={i}
+                    onMouseEnter={() => setHoveredCumIdx(i)}
+                    onMouseLeave={() => setHoveredCumIdx(null)}
+                    className="cursor-pointer"
+                  >
+                    <rect
+                      x={pt.x - usableW / (Math.max(timeSeries.length, 2) * 2)}
+                      y={padTop}
+                      width={usableW / Math.max(timeSeries.length - 1, 1)}
+                      height={usableH}
+                      fill="transparent"
+                    />
+                    <circle cx={pt.x} cy={pt.y} r={isH ? 5.5 : 3.5} fill="#6366f1" stroke={theme === 'dark' ? '#11151E' : '#ffffff'} strokeWidth="2" />
+                    <text x={pt.x} y={chartH - 6} textAnchor="middle" fontSize="10" fill={isH ? '#6366f1' : '#94a3b8'} fontWeight={isH ? '700' : '500'}>
+                      {timeSeries[i].label}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      {/* ROW 3: CATEGORY MIX + WEEKLY RHYTHM + TOP MERCHANTS + PAYMENT CHANNELS */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Category Mix Donut */}
+        <div className={`lg:col-span-4 ${CARD_SURFACE} p-6 flex flex-col justify-between`}>
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h2 className="text-[15.5px] font-bold text-slate-900 dark:text-white">Category Mix</h2>
+              <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">Hover slice or category to inspect</p>
+            </div>
+            <LuPieChart className="w-5 h-5 text-amber-500 dark:text-amber-400" />
+          </div>
+
+          {categoryList.length > 0 ? (
+            <>
+              <div className="flex items-center justify-center my-2">
+                <div className="relative w-36 h-36 flex items-center justify-center">
+                  <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
+                    <circle cx="18" cy="18" r="15.915" fill="transparent" stroke={theme === 'dark' ? 'rgba(255,255,255,0.06)' : '#f1f5f9'} strokeWidth="4" />
+                    {donutSegments.map((seg) => (
+                      <circle
+                        key={seg.cat}
+                        cx="18"
+                        cy="18"
+                        r="15.915"
+                        fill="transparent"
+                        stroke={seg.color}
+                        strokeDasharray={`${seg.pct} ${100 - seg.pct}`}
+                        strokeDashoffset={seg.offset}
+                        strokeWidth={hoveredCat === seg.cat ? '5' : '4'}
+                        opacity={hoveredCat && hoveredCat !== seg.cat ? 0.35 : 1}
+                        className="transition-all duration-200 cursor-pointer"
+                        onMouseEnter={() => setHoveredCat(seg.cat)}
+                        onMouseLeave={() => setHoveredCat(null)}
+                      />
+                    ))}
+                  </svg>
+                  <div className="absolute flex flex-col items-center text-center pointer-events-none">
+                    <span className="text-[10px] uppercase tracking-wider text-slate-400">
+                      {hoveredCat ? 'Selected' : 'Top'}
+                    </span>
+                    <span className="text-[13px] font-bold text-slate-900 dark:text-white truncate max-w-[90px]">
+                      {hoveredCat || categoryList[0][0]}
+                    </span>
+                    <span className="text-[11px] font-bold text-amber-500 font-tabular">
+                      {totalOutflow > 0
+                        ? (((categoryMap[hoveredCat || categoryList[0][0]] || 0) / totalOutflow) * 100).toFixed(0)
+                        : 0}
+                      %
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 mt-3">
+                {categoryList.slice(0, 4).map(([cat, amt], idx) => {
+                  const pct = totalOutflow > 0 ? (amt / totalOutflow) * 100 : 0;
+                  return (
+                    <div
+                      key={cat}
+                      onMouseEnter={() => setHoveredCat(cat)}
+                      onMouseLeave={() => setHoveredCat(null)}
+                      className="space-y-1 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between text-[12.5px]">
+                        <span className="font-medium text-slate-700 dark:text-slate-300 truncate">{cat}</span>
+                        <span className="font-semibold text-slate-900 dark:text-white font-tabular">
+                          ₹{amt.toLocaleString('en-IN')} <span className="text-slate-400 font-normal">({pct.toFixed(0)}%)</span>
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-100 dark:bg-white/[0.06] rounded-full overflow-hidden">
+                        <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: PALETTE[idx % PALETTE.length] }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
+              <div className="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-white/[0.04] text-amber-500 flex items-center justify-center mb-2.5">
+                <LuSparkles className="w-5 h-5" />
+              </div>
+              <p className="text-[13.5px] font-semibold text-slate-700 dark:text-slate-200">No expense data yet</p>
+            </div>
+          )}
+        </div>
+
+        {/* Top Merchants Leaderboard */}
+        <div className={`lg:col-span-4 ${CARD_SURFACE} p-6 flex flex-col justify-between`}>
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-[15.5px] font-bold text-slate-900 dark:text-white">Top Merchants</h2>
+              <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">Highest outflow destinations</p>
+            </div>
+            <LuStore className="w-5 h-5 text-slate-400" />
+          </div>
+
+          {topMerchants.length > 0 ? (
+            <div className="space-y-3.5 my-auto">
+              {topMerchants.map(([name, info], idx) => {
+                const barPct = (info.amount / maxMerchantAmt) * 100;
+                return (
+                  <div key={name} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[13px]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-5 h-5 rounded-md bg-slate-100 dark:bg-white/[0.06] text-[10.5px] font-bold text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0">
+                          {idx + 1}
+                        </span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">{name}</span>
+                      </div>
+                      <span className="font-bold text-slate-900 dark:text-white font-tabular shrink-0 ml-2">
+                        ₹{info.amount.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 dark:bg-white/[0.06] rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-amber-500 to-amber-300"
+                        style={{ width: `${barPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="my-auto text-center py-8 text-[12.5px] text-slate-500">
+              Top merchants will appear once you log expenses.
+            </div>
+          )}
+        </div>
+
+        {/* Weekly Rhythm + Payment Channels Stacked */}
+        <div className="lg:col-span-4 flex flex-col gap-5">
+          {/* Day-of-Week Bar Graph */}
+          <div className={`${CARD_SURFACE} p-5 flex-1 flex flex-col justify-between`}>
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h2 className="text-[14.5px] font-bold text-slate-900 dark:text-white">Weekly Rhythm</h2>
+                <p className="text-[11.5px] text-slate-500">
+                  Peak: <span className="font-semibold text-amber-600 dark:text-amber-400">{DAY_LABELS[peakDayIdx]}</span>
+                </p>
+              </div>
+              <LuBarChart3 className="w-4 h-4 text-slate-400" />
+            </div>
+
+            <div className="h-28 flex items-end justify-between gap-2 pt-2">
+              {weekdayTotals.map((amt, idx) => {
+                const pct = Math.max((amt / maxWeekday) * 100, amt > 0 ? 12 : 5);
+                const isPeak = idx === peakDayIdx && amt > 0;
+                return (
+                  <div key={DAY_LABELS[idx]} className="flex-1 flex flex-col items-center h-full justify-end gap-1.5 group">
+                    <div className="w-full flex-1 flex items-end justify-center">
+                      <div
+                        title={`${DAY_LABELS[idx]}: ₹${amt.toLocaleString('en-IN')}`}
+                        className={`w-full max-w-[22px] rounded-t-md transition-all duration-300 ${
+                          isPeak
+                            ? 'bg-gradient-to-t from-amber-500 to-amber-300'
+                            : amt > 0
+                            ? 'bg-slate-300 dark:bg-white/[0.16] group-hover:bg-amber-400/70'
+                            : 'bg-slate-100 dark:bg-white/[0.05]'
+                        }`}
+                        style={{ height: `${pct}%` }}
+                      />
+                    </div>
+                    <span className={`text-[10.5px] font-semibold ${isPeak ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'}`}>
+                      {DAY_LABELS[idx]}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Payment Channels */}
+          <div className={`${CARD_SURFACE} p-5 flex-1 flex flex-col justify-between`}>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-[14.5px] font-bold text-slate-900 dark:text-white">Payment Channels</h2>
+              <LuCreditCard className="w-4 h-4 text-slate-400" />
+            </div>
+
+            {paymentList.length > 0 ? (
+              <div className="space-y-2.5">
+                {paymentList.slice(0, 3).map(([method, info], idx) => {
+                  const pct = totalVolume > 0 ? (info.amount / totalVolume) * 100 : 0;
+                  return (
+                    <div key={method} className="space-y-1">
+                      <div className="flex items-center justify-between text-[12px]">
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">{method}</span>
+                        <span className="font-tabular text-slate-500">{pct.toFixed(0)}%</span>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-100 dark:bg-white/[0.06] rounded-full overflow-hidden">
+                        <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: PALETTE[idx % PALETTE.length] }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-[12px] text-slate-500 py-3">No channels recorded yet.</p>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 };
 
 export default Reports;

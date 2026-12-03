@@ -3,6 +3,7 @@ import './App.css';
 import { Link, useNavigate, useLocation, Route, Routes, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
 import Expense from './pages/Expense';
+import { ThemeProvider } from './contexts/ThemeContext';
 import React, {useState, useEffect} from 'react';
 
 function App() {
@@ -25,21 +26,23 @@ function App() {
   });
 
   return (
-    <div className="App">
-      <Routes>
-        <Route path="/" element={
-          isAuthenticated ? <Navigate to="/expense" replace /> : <Login setIsAuthenticated={setIsAuthenticated} />
-        } />
-        <Route path="/expense/*" element={
-          <PrivateRoute isAuthenticated={isAuthenticated}>
-            <Expense setIsAuthenticated={setIsAuthenticated} />
-          </PrivateRoute>
-        } />
-        <Route path="*" element={
-          isAuthenticated ? <Navigate to="/expense" replace /> : <Navigate to="/" replace />
-        } />
-      </Routes>
-    </div>
+    <ThemeProvider>
+      <div className="App">
+        <Routes>
+          <Route path="/" element={
+            isAuthenticated ? <Navigate to="/expense" replace /> : <Login setIsAuthenticated={setIsAuthenticated} />
+          } />
+          <Route path="/expense/*" element={
+            <PrivateRoute isAuthenticated={isAuthenticated}>
+              <Expense setIsAuthenticated={setIsAuthenticated} />
+            </PrivateRoute>
+          } />
+          <Route path="*" element={
+            isAuthenticated ? <Navigate to="/expense" replace /> : <Navigate to="/" replace />
+          } />
+        </Routes>
+      </div>
+    </ThemeProvider>
   );
 }
 

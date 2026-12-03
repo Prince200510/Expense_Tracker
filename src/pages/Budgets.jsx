@@ -1,433 +1,640 @@
 import React, { useState, useEffect } from 'react';
-import { ref, onValue, set } from "firebase/database";
+import { ref, onValue, set, update } from 'firebase/database';
 import { database } from '../services/firebase';
 import { parseTxDate } from '../utils/analytics';
+import { useTheme } from '../contexts/ThemeContext';
+import Swal from 'sweetalert2';
+import {
+  LuTarget,
+  LuWallet,
+  LuTrendingUp,
+  LuSlidersHorizontal,
+  LuDownload,
+  LuPlus,
+  LuX,
+  LuCheckCircle2,
+  LuAlertTriangle,
+  LuTag,
+  LuCalendar,
+  LuPencil,
+  LuPieChart
+} from 'react-icons/lu';
+
+const CARD_SURFACE =
+  'bg-white dark:bg-[#11151E] rounded-2xl border border-slate-200/80 dark:border-white/[0.07] shadow-sm dark:shadow-none transition-colors duration-200';
+
+const SEGMENT_COLORS = ['bg-amber-400', 'bg-emerald-400', 'bg-indigo-500', 'bg-rose-500', 'bg-sky-400', 'bg-purple-500'];
 
 const Budgets = () => {
-    const [transactions, setTransactions] = useState([]);
-    const [budgetAllocations, setBudgetAllocations] = useState({});
-    const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
-    const [dateFilterType, setDateFilterType] = useState('current');
-    const [customStartDate, setCustomStartDate] = useState('');
-    const [customEndDate, setCustomEndDate] = useState('');
-    const [newCategory, setNewCategory] = useState('');
-    
-    useEffect(() => {
-        const budgetRef = ref(database, 'budget_allocations/');
-        const unsubscribeBudget = onValue(budgetRef, (snapshot) => {
-            if (snapshot.exists()) {
-                setBudgetAllocations(snapshot.val());
-            } else {
-                setBudgetAllocations({});
-            }
-        });
-        return () => unsubscribeBudget();
-    }, []);
+  const { theme } = useTheme();
+  const [transactions, setTransactions] = useState([]);
+  const [budgetAllocations, setBudgetAllocations] = useState({});
+  const [monthlyBudgetCap, setMonthlyBudgetCap] = useState(3000);
+  const [isLoaded, setIsLoaded] = useState(false);
 
-    useEffect(() => {
-        const expenseRef = ref(database, 'expense_data_history/');
-        const unsubscribe = onValue(expenseRef, (snapshot) => {
-            if (snapshot.exists()) {
-                const data = snapshot.val();
-                const expenseList = Object.keys(data).map(key => ({
-                    id: key,
-                    ...data[key]
-                }));
-                setTransactions(expenseList.reverse());
-            } else {
-                setTransactions([]);
-            }
-        });
-        return () => unsubscribe();
-    }, []);
+  const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
+  const [isCapModalOpen, setIsCapModalOpen] = useState(false);
+  const [capInput, setCapInput] = useState('3000');
 
-    const today = new Date();
-    const currentMonthStr = today.toLocaleString('default', { month: 'long' });
-    const currentYearStr = today.getFullYear();
-    const currentMonthIndex = today.getMonth();
-    const daysInMonth = new Date(currentYearStr, currentMonthIndex + 1, 0).getDate();
-    
-    const currentDay = today.getDate();
-    let daysInPeriod = daysInMonth;
-    let daysPassed = currentDay;
-    let computedDaysRemaining = daysInMonth - currentDay;
+  const [dateFilterType, setDateFilterType] = useState('current');
+  const [customStartDate, setCustomStartDate] = useState('');
+  const [customEndDate, setCustomEndDate] = useState('');
+  const [newCategory, setNewCategory] = useState('');
 
+  useEffect(() => {
+    const budgetRef = ref(database, 'budget_allocations/');
+    const unsubBudget = onValue(budgetRef, (snapshot) => {
+      setBudgetAllocations(snapshot.exists() ? snapshot.val() : {});
+    });
+
+    const settingsRef = ref(database, 'dashboard_settings/');
+    const unsubSettings = onValue(settingsRef, (snapshot) => {
+      if (snapshot.exists() && typeof snapshot.val().monthlyBudgetCap === 'number') {
+        setMonthlyBudgetCap(snapshot.val().monthlyBudgetCap);
+      } else {
+        setMonthlyBudgetCap(3000);
+      }
+    });
+
+    const expenseRef = ref(database, 'expense_data_history/');
+    const unsubTx = onValue(expenseRef, (snapshot) => {
+      if (snapshot.exists()) {
+        const data = snapshot.val();
+        const expenseList = Object.keys(data).map((key) => ({
+          id: key,
+          ...data[key]
+        }));
+        setTransactions(expenseList.reverse());
+      } else {
+        setTransactions([]);
+      }
+      setIsLoaded(true);
+    });
+
+    return () => {
+      unsubBudget();
+      unsubSettings();
+      unsubTx();
+    };
+  }, []);
+
+  const today = new Date();
+  const currentMonthStr = today.toLocaleString('default', { month: 'long' });
+  const currentYearStr = today.getFullYear();
+  const currentMonthIndex = today.getMonth();
+  const daysInMonth = new Date(currentYearStr, currentMonthIndex + 1, 0).getDate();
+
+  const currentDay = today.getDate();
+  let daysInPeriod = daysInMonth;
+  let daysPassed = currentDay;
+  let computedDaysRemaining = Math.max(daysInMonth - currentDay, 1);
+
+  if (dateFilterType === 'custom' && customStartDate && customEndDate) {
+    const s = new Date(customStartDate);
+    const e = new Date(customEndDate);
+    if (s <= e) {
+      daysInPeriod = Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
+      const now = new Date();
+      if (now < s) {
+        computedDaysRemaining = daysInPeriod;
+        daysPassed = 0;
+      } else if (now > e) {
+        computedDaysRemaining = 0;
+        daysPassed = daysInPeriod;
+      } else {
+        computedDaysRemaining = Math.max(Math.round((e - now) / (1000 * 60 * 60 * 24)), 0);
+        daysPassed = Math.max(daysInPeriod - computedDaysRemaining, 1);
+      }
+    }
+  }
+
+  const currentMonthTransactions = transactions.filter((tx) => {
+    if (!tx.date) return false;
+    const txDate = parseTxDate(tx.date);
     if (dateFilterType === 'custom' && customStartDate && customEndDate) {
-        const s = new Date(customStartDate);
-        const e = new Date(customEndDate);
-        if(s <= e) {
-            daysInPeriod = Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
-            const now = new Date();
-            if (now < s) {
-                computedDaysRemaining = daysInPeriod;
-                daysPassed = 0;
-            } else if (now > e) {
-                computedDaysRemaining = 0;
-                daysPassed = daysInPeriod;
-            } else {
-                computedDaysRemaining = Math.round((e - now) / (1000 * 60 * 60 * 24));
-                daysPassed = daysInPeriod - computedDaysRemaining;
-            }
-        }
+      const s = new Date(customStartDate);
+      const e = new Date(customEndDate);
+      s.setHours(0, 0, 0, 0);
+      e.setHours(23, 59, 59, 999);
+      return txDate >= s && txDate <= e;
     }
+    return txDate.getMonth() === currentMonthIndex && txDate.getFullYear() === currentYearStr;
+  });
 
-    const currentMonthTransactions = transactions.filter(tx => {
-        if (!tx.date) return false;
-        const txDate = parseTxDate(tx.date);
-        
-        if (dateFilterType === 'custom' && customStartDate && customEndDate) {
-            const s = new Date(customStartDate);
-            const e = new Date(customEndDate);
-            s.setHours(0,0,0,0);
-            e.setHours(23,59,59,999);
-            return txDate >= s && txDate <= e;
-        }
-        
-        return txDate.getMonth() === currentMonthIndex && txDate.getFullYear() === currentYearStr;
+  const totalOutflow = currentMonthTransactions
+    .filter((t) => t.type === 'debit')
+    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+
+  const pool = Number(monthlyBudgetCap) || 0;
+  const spent = totalOutflow;
+  const remaining = pool - spent;
+  const consumedPercentNum = pool > 0 ? (spent / pool) * 100 : 0;
+  const consumedPercent = consumedPercentNum.toFixed(1);
+
+  const dailyBurnRate = daysPassed > 0 ? spent / daysPassed : 0;
+  const safeBurnRate = computedDaysRemaining > 0 ? Math.max(remaining, 0) / computedDaysRemaining : Math.max(remaining, 0);
+  const projectedMonthEnd = spent + dailyBurnRate * computedDaysRemaining;
+  const projectedBuffer = pool - projectedMonthEnd;
+
+  const categorySpending = {};
+  currentMonthTransactions
+    .filter((t) => t.type === 'debit')
+    .forEach((tx) => {
+      const cat = tx.category || 'General';
+      categorySpending[cat] = (categorySpending[cat] || 0) + Number(tx.amount || 0);
     });
 
-    const totalInflow = currentMonthTransactions.filter(t => t.type === 'credit').reduce((sum, t) => sum + Number(t.amount || 0), 0);
-    const totalOutflow = currentMonthTransactions.filter(t => t.type === 'debit').reduce((sum, t) => sum + Number(t.amount || 0), 0);
-    
-    const pool = totalInflow; // strict deposit money display
-    const spent = totalOutflow;
-    const remaining = Math.max(0, pool - spent);
-    const consumedPercent = pool > 0 ? ((spent / pool) * 100).toFixed(1) : 0;
-    
-    const dailyBurnRate = daysPassed > 0 ? (spent / daysPassed) : 0;
-    const safeBurnRate = computedDaysRemaining > 0 ? (remaining / computedDaysRemaining) : remaining;
-    const projectedMonthEnd = spent + (dailyBurnRate * computedDaysRemaining);
-    const projectedBuffer = pool - projectedMonthEnd;
+  const allCategories = Array.from(new Set([...Object.keys(categorySpending), ...Object.keys(budgetAllocations)]));
+  const envelopeCards = allCategories
+    .map((cat) => {
+      const spentCat = categorySpending[cat] || 0;
+      const allocated = Number(budgetAllocations[cat]) || 0;
+      const remainingCat = allocated - spentCat;
+      const percentNum = allocated > 0 ? (spentCat / allocated) * 100 : spentCat > 0 ? 100 : 0;
+      const isOverBudget = allocated > 0 ? spentCat > allocated : false;
 
-    // Categorical spending
-    const categorySpending = {};
-    currentMonthTransactions.filter(t => t.type === 'debit').forEach(tx => {
-        const cat = tx.category || 'Other';
-        categorySpending[cat] = (categorySpending[cat] || 0) + Number(tx.amount || 0);
+      let statusText = 'Healthy';
+      let statusTone = 'emerald';
+      if (isOverBudget) {
+        statusText = 'Over Limit';
+        statusTone = 'rose';
+      } else if (percentNum > 80) {
+        statusText = 'Near Limit';
+        statusTone = 'amber';
+      }
+
+      return {
+        category: cat,
+        spent: spentCat,
+        allocated,
+        remaining: remainingCat,
+        percentNum,
+        percent: percentNum.toFixed(1),
+        isOverBudget,
+        statusText,
+        statusTone
+      };
+    })
+    .sort((a, b) => b.spent - a.spent);
+
+  const handleSaveCap = async (e) => {
+    e.preventDefault();
+    const numeric = Number(capInput);
+    if (Number.isNaN(numeric) || numeric < 0) return;
+    await update(ref(database, 'dashboard_settings'), { monthlyBudgetCap: numeric });
+    setIsCapModalOpen(false);
+    Swal.fire({
+      title: 'Budget Cap Saved',
+      text: `Monthly cap set to ₹${numeric.toLocaleString('en-IN')}`,
+      icon: 'success',
+      toast: true,
+      position: 'top-end',
+      showConfirmButton: false,
+      timer: 2200
     });
+  };
 
-    const allCategories = Array.from(new Set([...Object.keys(categorySpending), ...Object.keys(budgetAllocations)]));
-    const envelopeCards = allCategories.map((cat, idx) => {
-        const spentCat = categorySpending[cat] || 0;
-        const allocated = budgetAllocations[cat] || 0;
-        const remainingCat = Math.max(0, allocated - spentCat);
-        const percent = ((spentCat / allocated) * 100).toFixed(1);
-        const isOverBudget = spentCat > allocated;
-        
-        let statusClass = "bg-primary-container text-on-primary-container";
-        let statusIcon = "check_circle";
-        let statusText = "HEALTHY";
-        if (percent > 100) {
-            statusClass = "bg-error text-on-error";
-            statusIcon = "warning";
-            statusText = "DEFICIT";
-        } else if (percent > 80) {
-            statusClass = "bg-tertiary-container text-on-tertiary-container";
-            statusIcon = "trending_up";
-            statusText = "WARNING";
-        }
-        
-        const envId = `ENV-${(idx + 1).toString().padStart(3, '0')}`;
+  const handleSaveAllocations = async () => {
+    await set(ref(database, 'budget_allocations'), budgetAllocations);
+    setIsBudgetModalOpen(false);
+    Swal.fire({
+      title: 'Budgets Saved',
+      text: 'Category allocations updated in Firebase',
+      icon: 'success',
+      toast: true,
+      position: 'top-end',
+      showConfirmButton: false,
+      timer: 2200
+    });
+  };
 
-        return {
-            id: envId,
-            category: cat,
-            spent: spentCat,
-            allocated,
-            remaining: remainingCat,
-            percent,
-            isOverBudget,
-            statusClass,
-            statusIcon,
-            statusText
-        };
-    }).sort((a, b) => b.spent - a.spent);
-
-    return (
-        <div className="flex flex-col w-full h-full bg-surface">
-            <main className="w-full pt-14 flex-1 bg-surface"><div className="flex flex-col w-full pb-16">
-{/* Top Command & Filter Deck */}
-<div className="p-margin bg-surface-container-lowest shadow-sm flex flex-col gap-space-lg">
-<div className="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md">
-<div className="flex flex-col gap-0.5">
-<div className="flex items-center gap-2">
-<span className="font-label-caps text-label-caps uppercase tracking-wider text-secondary font-semibold">Institutional Variance Telemetry</span>
-<span className="w-1 h-1 rounded-full bg-outline-variant"></span>
-<span className="font-label-sm text-label-sm text-on-surface-variant font-numeric-table">CY-{currentYearStr}-M{currentMonthIndex + 1}</span>
-</div>
-<h1 className="font-headline-xl text-headline-xl text-on-surface tracking-tight font-semibold flex items-center gap-3">
-          Budget Overview
-          <span className="px-2 py-0.5 bg-surface-container text-on-surface-variant rounded text-label-sm font-numeric-table font-medium">{computedDaysRemaining} Days Remaining</span>
-</h1>
-</div>
-{/* Action Suite */}
-<div className="flex items-center flex-wrap gap-space-sm">
-<div className="relative flex items-center gap-2">
-<select 
-    value={dateFilterType}
-    onChange={(e) => setDateFilterType(e.target.value)}
-    className="appearance-none h-8 pl-3 pr-8 bg-surface-container-low text-on-surface font-body-sm font-medium rounded cursor-pointer focus:outline-none shadow-sm">
-<option value="current">Cycle: {currentMonthStr} {currentYearStr}</option>
-<option value="custom">Custom Date Range...</option>
-</select>
-<span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-outline text-[16px] pointer-events-none">expand_more</span>
-{dateFilterType === 'custom' && (
-    <div className="flex items-center gap-1 bg-surface-container-low rounded px-2 shadow-sm h-8 ml-2 border border-outline-variant/30">
-        <input type="date" value={customStartDate} onChange={e => setCustomStartDate(e.target.value)} className="bg-transparent text-on-surface font-body-sm text-[12px] focus:outline-none" />
-        <span className="text-on-surface-variant font-body-sm">to</span>
-        <input type="date" value={customEndDate} onChange={e => setCustomEndDate(e.target.value)} className="bg-transparent text-on-surface font-body-sm text-[12px] focus:outline-none" />
-    </div>
-)}
-</div>
-<button onClick={() => setIsBudgetModalOpen(true)} className="h-8 px-3 bg-surface-container-low hover:bg-surface-container text-on-surface rounded font-body-sm font-medium shadow-sm transition-colors flex items-center gap-1.5">
-<span className="material-symbols-outlined text-[16px] text-secondary">tune</span>
-<span>Adjust Budgets</span>
-</button>
-<button onClick={() => {
-    if(envelopeCards.length === 0) {
-        alert('No data to export!');
-        return;
-    }
-    const headers = ["Category", "Allocated", "Spent", "Remaining", "Status"];
-    const rows = envelopeCards.map(env => [
-        env.category, 
-        env.allocated, 
-        env.spent, 
-        env.remaining, 
-        env.statusText
-    ]);
-    const csvContent = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
+  const handleExportCSV = () => {
+    if (envelopeCards.length === 0) return;
+    const headers = ['Category', 'Allocated', 'Spent', 'Remaining', 'Status'];
+    const rows = envelopeCards.map((env) => [env.category, env.allocated, env.spent, env.remaining, env.statusText]);
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement("a");
-    const url = URL.createObjectURL(blob);
-    link.setAttribute("href", url);
-    link.setAttribute("download", "budget_variance_sheet.csv");
-    link.style.visibility = 'hidden';
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `CrownLedger_Budgets_${currentMonthStr}_${currentYearStr}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-}} className="h-8 px-3 bg-surface-container-low hover:bg-surface-container text-on-surface rounded font-body-sm font-medium shadow-sm transition-colors flex items-center gap-1.5">
-<span className="material-symbols-outlined text-[16px] text-outline">file_download</span>
-<span>Export Budgets</span>
-</button>
-<button onClick={() => setIsBudgetModalOpen(true)} className="h-8 px-3.5 bg-primary text-on-primary hover:bg-on-primary-fixed-variant rounded font-body-sm font-medium shadow-sm transition-colors flex items-center gap-1.5">
-<span className="material-symbols-outlined text-[16px]">add_box</span>
-<span>+ Add Budget</span>
-</button>
-</div>
-</div>
-{/* Master Budget Metric Strip (ERP Ledger Style) */}
-<div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-space-md">
-{/* KPI 1 */}
-<div className="p-space-md bg-surface rounded-lg shadow-sm flex flex-col justify-between relative overflow-hidden">
-<div className="absolute right-0 top-0 w-24 h-24 bg-surface-variant/20 rounded-full blur-2xl pointer-events-none"></div>
-<div className="flex items-center justify-between">
-<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider">Total Budget</span>
-<span className="material-symbols-outlined text-[18px] text-outline">account_balance_wallet</span>
-</div>
-<div className="mt-2 flex items-baseline gap-2">
-<span className="font-numeric-metric text-numeric-metric font-bold text-on-surface tracking-tight">₹{pool.toLocaleString()}</span>
-<span className="font-label-sm text-label-sm text-outline font-numeric-table">TOTAL</span>
-</div>
-<div className="mt-2 flex items-center justify-between text-body-sm text-on-surface-variant pt-2">
-<span>Categories</span>
-<span className="font-numeric-table font-medium text-on-surface">{envelopeCards.length} Active</span>
-</div>
-</div>
-{/* KPI 2 */}
-<div className="p-space-md bg-surface rounded-lg shadow-sm flex flex-col justify-between relative overflow-hidden">
-<div className="flex items-center justify-between">
-<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider">Total Spent</span>
-<span className="px-1.5 py-0.5 rounded bg-error-container text-on-error-container font-label-sm font-numeric-table font-semibold">{consumedPercent}% Spent</span>
-</div>
-<div className="mt-2 flex items-baseline gap-2">
-<span className="font-numeric-metric text-numeric-metric font-bold text-on-surface tracking-tight">₹{spent.toLocaleString()}</span>
-<span className="font-label-sm text-label-sm text-outline font-numeric-table flex items-center gap-0.5">
-<span className="material-symbols-outlined text-[12px]">{consumedPercent > 100 ? 'warning' : 'check_circle'}</span>
-{consumedPercent > 100 ? 'Over Budget' : 'On Track'}
-</span>
-</div>
-<div className="mt-2 w-full bg-surface-container-high h-1.5 rounded-full overflow-hidden">
-<div className="bg-secondary h-full rounded-full" style={{width: `${consumedPercent}%`}}></div>
-</div>
-</div>
-{/* KPI 3 */}
-<div className="p-space-md bg-surface rounded-lg shadow-sm flex flex-col justify-between relative overflow-hidden">
-<div className="flex items-center justify-between">
-<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider">Remaining Budget</span>
-<span className="material-symbols-outlined text-[18px] text-on-tertiary-container">speed</span>
-</div>
-<div className="mt-2 flex items-baseline gap-2">
-<span className="font-numeric-metric text-numeric-metric font-bold text-on-surface tracking-tight">₹{remaining.toLocaleString()}</span>
-<span className="font-label-sm text-label-sm text-on-tertiary-container font-numeric-table font-medium">REMAINING</span>
-</div>
-<div className="mt-2 flex items-center justify-between text-body-sm text-on-surface-variant pt-2">
-<span>Daily Safe Limit</span>
-<span className="font-numeric-table font-semibold text-on-surface">₹{safeBurnRate.toFixed(0).toLocaleString()} / day</span>
-</div>
-</div>
-{/* KPI 4 */}
-<div className="p-space-md bg-surface rounded-lg shadow-sm flex flex-col justify-between relative overflow-hidden">
-<div className="flex items-center justify-between">
-<span className="font-label-caps text-label-caps text-outline uppercase tracking-wider">Projected Spend</span>
-<span className={`px-1.5 py-0.5 rounded font-label-sm font-numeric-table font-semibold ${projectedBuffer >= 0 ? "bg-tertiary-fixed text-on-tertiary-fixed" : "bg-error text-on-error"}`}>{projectedBuffer >= 0 ? '+' : '-'}₹{Math.abs(projectedBuffer).toLocaleString()} {projectedBuffer >= 0 ? 'Saved' : 'Over'}</span>
-</div>
-<div className="mt-2 flex items-baseline gap-2">
-<span className="font-numeric-metric text-numeric-metric font-bold text-on-surface tracking-tight">₹{projectedMonthEnd.toLocaleString()}</span>
-<span className="font-label-sm text-label-sm text-on-tertiary-container font-numeric-table">{pool > 0 ? ((projectedMonthEnd / pool) * 100).toFixed(1) : 0}% of Budget</span>
-</div>
-<div className="mt-2 flex items-center justify-between text-body-sm text-on-surface-variant pt-2">
-<span>Status</span>
-<span className={`font-numeric-table font-medium flex items-center gap-1 ${projectedBuffer >= 0 ? 'text-on-tertiary-container' : 'text-error'}`}>
-<span className={`w-1.5 h-1.5 rounded-full ${projectedBuffer >= 0 ? 'bg-on-tertiary-container' : 'bg-error'}`}></span> {projectedBuffer >= 0 ? 'On Track' : 'Over Budget'}
-          </span>
-</div>
-</div>
-</div>
-</div>
-{/* Main Workstation Canvas */}
-<div className="p-margin flex flex-col gap-space-xl">
-{/* Macro Health Telemetry Meter */}
-<div className="p-space-md bg-surface-container-lowest rounded-lg shadow-sm flex flex-col gap-space-sm">
-<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-<div className="flex items-center gap-2">
-<span className="font-label-caps text-label-caps uppercase text-outline">Category Budgets</span>
-<span className="text-body-sm font-body-sm text-on-surface-variant font-medium">(Spending by Category)</span>
-</div>
-</div>
-{/* Segmented Bar Visualization */}
-<div className="w-full h-3 rounded-full flex overflow-hidden gap-1 bg-surface-container-high">
-    {envelopeCards.map((env, i) => {
-        const width = pool > 0 ? ((env.spent / pool) * 100) : 0;
-        let color = "bg-primary";
-        if (i % 4 === 1) color = "bg-error";
-        if (i % 4 === 2) color = "bg-secondary";
-        if (i % 4 === 3) color = "bg-tertiary";
-        return width > 0 ? <div key={i} className={`${color} h-full`} style={{width: `${width}%`}} title={`${env.category} (${width.toFixed(1)}%)`}></div> : null;
-    })}
-</div>
-<div className="flex justify-between text-label-sm text-outline font-numeric-table pt-1">
-<span>0%</span>
-<span>25% (₹{(pool * 0.25).toLocaleString()})</span>
-<span>50% (₹{(pool * 0.50).toLocaleString()})</span>
-<span>75% (₹{(pool * 0.75).toLocaleString()})</span>
-<span>100% (₹{pool.toLocaleString()})</span>
-</div>
-</div>
-{/* Dynamic Envelopes */}
-<div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-space-md pt-space-xs">
-    {envelopeCards.length === 0 ? (
-        <div className="col-span-full py-10 text-center text-outline font-body-lg">No debit transactions this month to display budgets.</div>
-    ) : envelopeCards.map(env => (
-        <div key={env.id} className="p-space-md bg-surface-container-lowest rounded-lg border border-outline-variant/30 shadow-sm flex flex-col gap-space-sm">
-            <div className="flex items-start justify-between">
-                <div className="flex items-center gap-space-sm">
-                    <div className="w-8 h-8 rounded bg-primary-container text-on-primary-container flex items-center justify-center">
-                        <span className="material-symbols-outlined text-[18px]">category</span>
-                    </div>
-                    <div className="flex flex-col">
-                        <span className="font-body-md text-body-md font-semibold text-on-surface">{env.category}</span>
-                        <span className="font-label-sm text-label-sm text-outline font-numeric-table tracking-wide uppercase">{env.id} • CATEGORY</span>
-                    </div>
-                </div>
-                <div className={`px-2 py-0.5 rounded font-label-sm font-numeric-table font-semibold flex items-center gap-1 ${env.statusClass}`}>
-                    <span className="material-symbols-outlined text-[14px]">{env.statusIcon}</span>
-                    {env.percent}% {env.statusText}
-                </div>
-            </div>
-            
-            <div className="flex items-end justify-between mt-2">
-                <div className="flex flex-col">
-                    <span className="font-label-sm text-label-sm text-outline font-semibold uppercase tracking-wider">Spent / Budget</span>
-                    <div className="flex items-baseline gap-1.5 mt-0.5">
-                        <span className={`font-headline-md text-headline-md font-semibold font-numeric-table tracking-tight ${env.isOverBudget ? 'text-error' : 'text-on-surface'}`}>₹{env.spent.toLocaleString()}</span>
-                        <span className="font-body-md text-body-md text-outline font-numeric-table">/ ₹{env.allocated.toLocaleString()}</span>
-                    </div>
-                </div>
-                <div className="flex flex-col items-end">
-                    <span className="font-label-sm text-label-sm text-outline font-semibold uppercase tracking-wider">{env.isOverBudget ? 'Over Budget' : 'Remaining'}</span>
-                    <span className={`font-body-lg text-body-lg font-semibold font-numeric-table tracking-tight mt-0.5 ${env.isOverBudget ? 'text-error' : 'text-primary'}`}>
-                        {env.isOverBudget ? '-' : ''}₹{env.isOverBudget ? Math.abs(env.remaining).toLocaleString() : env.remaining.toLocaleString()}
-                    </span>
-                </div>
-            </div>
-            
-            <div className="w-full bg-surface-container h-1.5 rounded-full overflow-hidden mt-1">
-                <div className={`${env.isOverBudget ? 'bg-error' : 'bg-primary'} h-full rounded-full`} style={{width: `${Math.min(env.percent, 100)}%`}}></div>
-            </div>
-        </div>
-    ))}
-</div>
-</div>
-</div>
+  };
 
-            {/* Adjust Allocations Modal */}
-            {isBudgetModalOpen && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-scrim/40 backdrop-blur-sm" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }}>
-                    <div className="bg-surface w-full max-w-md rounded-xl shadow-2xl flex flex-col overflow-hidden border border-outline-variant/30" style={{ backgroundColor: 'white', maxHeight: '90vh' }}>
-                        <div className="flex items-center justify-between px-space-lg py-space-md border-b border-outline-variant/30 bg-surface-container-low" style={{ padding: '1rem', borderBottom: '1px solid #ccc' }}>
-                            <h2 className="font-headline-md text-headline-md text-on-surface flex items-center gap-2 font-bold text-xl">
-                                <span className="material-symbols-outlined text-secondary">tune</span>
-                                Adjust Category Budgets
-                            </h2>
-                            <button onClick={() => setIsBudgetModalOpen(false)} className="p-1 rounded-full text-on-surface-variant hover:bg-surface-container transition-colors">
-                                <span className="material-symbols-outlined text-[20px]">close</span>
-                            </button>
-                        </div>
-                        <div className="p-space-lg flex flex-col gap-space-md overflow-y-auto" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                            {Array.from(new Set([...Object.keys(budgetAllocations), ...Object.keys(categorySpending)])).map(cat => (
-                                <div key={cat} className="flex flex-col gap-1">
-                                    <label className="font-label-sm text-sm uppercase text-outline tracking-wider font-semibold">{cat}</label>
-                                    <input 
-                                        type="number"
-                                        value={budgetAllocations[cat] || ''}
-                                        onChange={(e) => {
-                                            const val = e.target.value === '' ? '' : Number(e.target.value);
-                                            setBudgetAllocations(prev => ({ ...prev, [cat]: val }));
-                                        }}
-                                        className="w-full h-10 px-3 bg-surface-container rounded border border-outline-variant/60 text-on-surface font-body-md focus:outline-none focus:border-secondary transition-colors"
-                                        placeholder="0"
-                                        style={{ width: '100%', height: '40px', padding: '0 10px', border: '1px solid #ccc', borderRadius: '4px' }}
-                                    />
-                                </div>
-                            ))}
-                            <div className="flex flex-col gap-1 mt-2 p-3 bg-surface-container-lowest rounded border border-outline-variant/30 border-dashed">
-                                <label className="font-label-sm text-sm uppercase text-outline tracking-wider font-semibold">Add New Category Budget</label>
-                                <div className="flex gap-2">
-                                    <input 
-                                        type="text"
-                                        value={newCategory}
-                                        onChange={(e) => setNewCategory(e.target.value)}
-                                        className="flex-1 h-10 px-3 bg-surface-container rounded border border-outline-variant/60 text-on-surface font-body-md focus:outline-none focus:border-secondary transition-colors"
-                                        placeholder="Category Name"
-                                    />
-                                    <button 
-                                        onClick={() => {
-                                            if (newCategory.trim()) {
-                                                setBudgetAllocations(prev => ({ ...prev, [newCategory.trim()]: 0 }));
-                                                setNewCategory('');
-                                            }
-                                        }}
-                                        className="px-3 h-10 rounded bg-secondary-container text-on-secondary-container font-body-md font-semibold"
-                                    >
-                                        Add
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                        <div className="flex justify-end gap-space-sm p-space-lg border-t border-outline-variant/30" style={{ padding: '1.5rem', display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid #ccc' }}>
-                            <button onClick={() => setIsBudgetModalOpen(false)} className="px-4 h-10 rounded font-body-md font-medium text-on-surface hover:bg-surface-container transition-colors" style={{ padding: '8px 16px', borderRadius: '4px', border: 'none', backgroundColor: '#f5f5f5', cursor: 'pointer' }}>Cancel</button>
-                            <button onClick={() => {
-                                set(ref(database, 'budget_allocations'), budgetAllocations);
-                                setIsBudgetModalOpen(false);
-                            }} className="px-6 h-10 rounded bg-secondary text-on-secondary font-body-md font-semibold shadow-sm hover:bg-on-secondary-fixed-variant transition-colors" style={{ padding: '8px 16px', borderRadius: '4px', border: 'none', backgroundColor: 'blue', color: 'white', cursor: 'pointer' }}>Save Changes</button>
-                        </div>
-                    </div>
-                </div>
-            )}
-</main>
+  if (!isLoaded) {
+    return (
+      <div className="w-full max-w-[1440px] mx-auto px-4 md:px-8 py-6 space-y-6">
+        <div className="flex items-center justify-between">
+          <div className="space-y-2">
+            <div className="h-7 w-40 rounded-lg skeleton-shimmer" />
+            <div className="h-4 w-56 rounded skeleton-shimmer" />
+          </div>
+          <div className="flex gap-2">
+            <div className="h-10 w-32 rounded-xl skeleton-shimmer" />
+            <div className="h-10 w-32 rounded-xl skeleton-shimmer" />
+          </div>
         </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className={`${CARD_SURFACE} p-5 h-36 flex flex-col justify-between`}>
+              <div className="h-4 w-24 rounded skeleton-shimmer" />
+              <div className="h-8 w-32 rounded-lg skeleton-shimmer" />
+              <div className="h-3 w-full rounded skeleton-shimmer" />
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className={`${CARD_SURFACE} p-5 h-44 flex flex-col justify-between`}>
+              <div className="h-5 w-32 rounded skeleton-shimmer" />
+              <div className="h-7 w-40 rounded skeleton-shimmer" />
+              <div className="h-2 w-full rounded-full skeleton-shimmer" />
+            </div>
+          ))}
+        </div>
+      </div>
     );
+  }
+
+  return (
+    <div className="w-full max-w-[1440px] mx-auto px-4 md:px-8 py-6 space-y-6">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-[24px] font-bold text-slate-900 dark:text-white tracking-tight">Budgets</h1>
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-[11.5px] font-semibold font-tabular">
+              {computedDaysRemaining}d remaining
+            </span>
+          </div>
+          <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
+            Track monthly spending caps and category allocations for {currentMonthStr} {currentYearStr}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2 bg-white dark:bg-[#11151E] border border-slate-200/90 dark:border-white/[0.08] rounded-xl px-3 h-10 shadow-sm dark:shadow-none">
+            <LuCalendar className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />
+            <select
+              value={dateFilterType}
+              onChange={(e) => setDateFilterType(e.target.value)}
+              className="bg-transparent text-[13px] font-medium text-slate-700 dark:text-slate-200 outline-none cursor-pointer"
+            >
+              <option value="current" className="bg-white dark:bg-[#11151E]">{currentMonthStr} {currentYearStr}</option>
+              <option value="custom" className="bg-white dark:bg-[#11151E]">Custom Range</option>
+            </select>
+          </div>
+
+          {dateFilterType === 'custom' && (
+            <div className="flex items-center gap-1.5 bg-white dark:bg-[#11151E] border border-slate-200/90 dark:border-white/[0.08] rounded-xl px-3 h-10">
+              <input
+                type="date"
+                value={customStartDate}
+                onChange={(e) => setCustomStartDate(e.target.value)}
+                style={{ colorScheme: theme }}
+                className="bg-transparent text-[12px] text-slate-700 dark:text-slate-200 outline-none"
+              />
+              <span className="text-slate-400 text-xs">to</span>
+              <input
+                type="date"
+                value={customEndDate}
+                onChange={(e) => setCustomEndDate(e.target.value)}
+                style={{ colorScheme: theme }}
+                className="bg-transparent text-[12px] text-slate-700 dark:text-slate-200 outline-none"
+              />
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            className="h-10 px-3.5 bg-white dark:bg-[#11151E] border border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15] text-slate-700 dark:text-slate-200 rounded-xl text-[13px] font-semibold flex items-center gap-2 shadow-sm dark:shadow-none transition-all cursor-pointer"
+          >
+            <LuDownload className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+            <span>CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsBudgetModalOpen(true)}
+            className="h-10 px-4 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 rounded-xl text-[13px] font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer"
+          >
+            <LuSlidersHorizontal className="w-4 h-4" />
+            <span>Manage Budgets</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 4 KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        <div className={`${CARD_SURFACE} p-5 flex flex-col justify-between min-h-[148px]`}>
+          <div className="flex items-center justify-between">
+            <span className="text-[11.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Monthly Cap</span>
+            <button
+              type="button"
+              onClick={() => {
+                setCapInput(String(pool));
+                setIsCapModalOpen(true);
+              }}
+              className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-700 dark:text-slate-200 text-[11.5px] font-semibold flex items-center gap-1 cursor-pointer"
+            >
+              <LuPencil className="w-3 h-3 text-amber-500 dark:text-amber-400" />
+              <span>Edit</span>
+            </button>
+          </div>
+          <div className="text-[28px] font-bold text-slate-900 dark:text-white font-tabular my-2">
+            ₹{pool.toLocaleString('en-IN')}
+          </div>
+          <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-white/[0.06] text-[12px] text-slate-500">
+            <span>Active categories</span>
+            <span className="font-semibold text-slate-800 dark:text-slate-200 font-tabular">{envelopeCards.length}</span>
+          </div>
+        </div>
+
+        <div className={`${CARD_SURFACE} p-5 flex flex-col justify-between min-h-[148px]`}>
+          <div className="flex items-center justify-between">
+            <span className="text-[11.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Spent</span>
+            <span className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[11px] font-semibold font-tabular">
+              {consumedPercent}%
+            </span>
+          </div>
+          <div className="my-2">
+            <div className="text-[28px] font-bold text-slate-900 dark:text-white font-tabular">
+              ₹{spent.toLocaleString('en-IN')}
+            </div>
+            <div className="w-full h-1.5 bg-slate-100 dark:bg-white/[0.07] rounded-full overflow-hidden mt-2.5">
+              <div
+                className={`h-full rounded-full ${consumedPercentNum > 90 ? 'bg-rose-500' : consumedPercentNum > 70 ? 'bg-amber-400' : 'bg-gradient-to-r from-amber-400 to-emerald-400'}`}
+                style={{ width: `${Math.min(consumedPercentNum, 100)}%` }}
+              />
+            </div>
+          </div>
+          <div className="text-[12px] text-slate-500">
+            {consumedPercentNum > 100 ? 'Over monthly limit' : 'Within budget target'}
+          </div>
+        </div>
+
+        <div className={`${CARD_SURFACE} p-5 flex flex-col justify-between min-h-[148px]`}>
+          <div className="flex items-center justify-between">
+            <span className="text-[11.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Remaining</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <LuWallet className="w-4 h-4" />
+            </div>
+          </div>
+          <div className={`text-[28px] font-bold font-tabular my-2 ${remaining >= 0 ? 'text-slate-900 dark:text-white' : 'text-rose-600 dark:text-rose-400'}`}>
+            ₹{remaining.toLocaleString('en-IN')}
+          </div>
+          <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-white/[0.06] text-[12px]">
+            <span className="text-slate-500">Safe daily limit</span>
+            <span className="font-semibold text-amber-600 dark:text-amber-400 font-tabular">₹{Math.round(safeBurnRate).toLocaleString('en-IN')}/day</span>
+          </div>
+        </div>
+
+        <div className={`${CARD_SURFACE} p-5 flex flex-col justify-between min-h-[148px]`}>
+          <div className="flex items-center justify-between">
+            <span className="text-[11.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Projected Spend</span>
+            <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold font-tabular ${projectedBuffer >= 0 ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400'}`}>
+              {projectedBuffer >= 0 ? 'On Track' : 'Over Pace'}
+            </span>
+          </div>
+          <div className="text-[28px] font-bold text-slate-900 dark:text-white font-tabular my-2">
+            ₹{Math.round(projectedMonthEnd).toLocaleString('en-IN')}
+          </div>
+          <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-white/[0.06] text-[12px]">
+            <span className="text-slate-500">Avg burn</span>
+            <span className="font-semibold text-slate-800 dark:text-slate-200 font-tabular">₹{Math.round(dailyBurnRate).toLocaleString('en-IN')}/day</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Segmented Bar */}
+      <div className={`${CARD_SURFACE} p-5 space-y-3`}>
+        <div className="flex items-center justify-between">
+          <span className="text-[13px] font-bold text-slate-900 dark:text-white">Spending Distribution vs Monthly Cap</span>
+          <span className="text-[12px] font-tabular text-slate-500">
+            ₹{spent.toLocaleString('en-IN')} / ₹{pool.toLocaleString('en-IN')}
+          </span>
+        </div>
+        <div className="w-full h-3 rounded-full bg-slate-100 dark:bg-white/[0.06] flex overflow-hidden gap-0.5">
+          {envelopeCards.map((env, i) => {
+            const width = pool > 0 ? Math.min((env.spent / pool) * 100, 100) : 0;
+            return width > 0 ? (
+              <div
+                key={env.category}
+                className={`${SEGMENT_COLORS[i % SEGMENT_COLORS.length]} h-full transition-all duration-500`}
+                style={{ width: `${width}%` }}
+                title={`${env.category}: ₹${env.spent.toLocaleString('en-IN')}`}
+              />
+            ) : null;
+          })}
+        </div>
+      </div>
+
+      {/* Category Envelopes Grid */}
+      {envelopeCards.length === 0 ? (
+        <div className={`${CARD_SURFACE} py-14 px-6 text-center`}>
+          <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.07] text-amber-500 dark:text-amber-400 flex items-center justify-center mx-auto mb-3">
+            <LuPieChart className="w-5 h-5" />
+          </div>
+          <p className="text-[15px] font-semibold text-slate-800 dark:text-slate-200">No category budgets configured yet</p>
+          <p className="text-[12.5px] text-slate-500 mt-1">Click "Manage Budgets" to set spending limits per category.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          {envelopeCards.map((env) => (
+            <div key={env.category} className={`${CARD_SURFACE} p-5 flex flex-col justify-between gap-4`}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.05] border border-slate-200/70 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 flex items-center justify-center">
+                    <LuTag className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-[14.5px] font-bold text-slate-900 dark:text-white">{env.category}</div>
+                    <div className="text-[11.5px] text-slate-500">Monthly category limit</div>
+                  </div>
+                </div>
+
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                    env.statusTone === 'rose'
+                      ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                      : env.statusTone === 'amber'
+                      ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                      : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                  }`}
+                >
+                  {env.statusTone === 'rose' ? <LuAlertTriangle className="w-3 h-3" /> : <LuCheckCircle2 className="w-3 h-3" />}
+                  <span>{env.statusText}</span>
+                </span>
+              </div>
+
+              <div className="flex items-end justify-between">
+                <div>
+                  <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-400 dark:text-slate-500">Spent</span>
+                  <div className="flex items-baseline gap-1.5 mt-0.5 font-tabular">
+                    <span className={`text-[22px] font-bold ${env.isOverBudget ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'}`}>
+                      ₹{env.spent.toLocaleString('en-IN')}
+                    </span>
+                    <span className="text-[13px] text-slate-400 dark:text-slate-500">/ ₹{env.allocated.toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
+
+                <div className="text-right">
+                  <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-400 dark:text-slate-500">
+                    {env.isOverBudget ? 'Over' : 'Left'}
+                  </span>
+                  <div className={`text-[15px] font-bold font-tabular mt-0.5 ${env.isOverBudget ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                    {env.isOverBudget ? '-' : ''}₹{Math.abs(env.remaining).toLocaleString('en-IN')}
+                  </div>
+                </div>
+              </div>
+
+              <div className="w-full h-1.5 bg-slate-100 dark:bg-white/[0.07] rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    env.isOverBudget ? 'bg-rose-500' : env.percentNum > 80 ? 'bg-amber-400' : 'bg-emerald-500'
+                  }`}
+                  style={{ width: `${Math.min(env.percentNum, 100)}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Manage Category Budgets Modal */}
+      {isBudgetModalOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-[#11151E] w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200 dark:border-white/[0.1] flex flex-col max-h-[88vh]">
+            <div className="px-6 py-5 border-b border-slate-100 dark:border-white/[0.07] flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/10 dark:bg-amber-400/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                  <LuSlidersHorizontal className="w-[18px] h-[18px]" />
+                </div>
+                <div>
+                  <h2 className="text-[16px] font-bold text-slate-900 dark:text-white">Category Budgets</h2>
+                  <p className="text-[12px] text-slate-500 dark:text-slate-400">Set monthly limits per category</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsBudgetModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/[0.06] flex items-center justify-center text-slate-500 dark:text-slate-400 cursor-pointer"
+              >
+                <LuX className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 overflow-y-auto">
+              {allCategories.map((cat) => (
+                <div key={cat} className="space-y-1.5">
+                  <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 block">
+                    {cat} (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={budgetAllocations[cat] ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? '' : Number(e.target.value);
+                      setBudgetAllocations((prev) => ({ ...prev, [cat]: val }));
+                    }}
+                    className="w-full h-11 px-3.5 bg-slate-50 dark:bg-[#090B10] rounded-xl border border-slate-200 dark:border-white/[0.08] text-slate-900 dark:text-white font-semibold font-tabular focus:outline-none focus:border-amber-500"
+                    placeholder="0"
+                  />
+                </div>
+              ))}
+
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#090B10] border border-dashed border-slate-300 dark:border-white/[0.12] space-y-2">
+                <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 block">
+                  Add New Category
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value)}
+                    placeholder="e.g. Food, Rent, Travel"
+                    className="flex-1 h-10 px-3 bg-white dark:bg-[#11151E] rounded-xl border border-slate-200 dark:border-white/[0.08] text-[13px] text-slate-900 dark:text-white focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (newCategory.trim()) {
+                        setBudgetAllocations((prev) => ({ ...prev, [newCategory.trim()]: 0 }));
+                        setNewCategory('');
+                      }
+                    }}
+                    className="px-3.5 h-10 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[13px] font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <LuPlus className="w-4 h-4" />
+                    <span>Add</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 border-t border-slate-100 dark:border-white/[0.07] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsBudgetModalOpen(false)}
+                className="px-4 h-10 rounded-xl text-[13px] font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveAllocations}
+                className="px-5 h-10 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-[13px] font-bold cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Monthly Cap Modal */}
+      {isCapModalOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-[#11151E] w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden border border-slate-200 dark:border-white/[0.1]">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-white/[0.07] flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/10 dark:bg-amber-400/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                  <LuTarget className="w-4 h-4" />
+                </div>
+                <h3 className="text-[15px] font-bold text-slate-900 dark:text-white">Edit Monthly Cap</h3>
+              </div>
+              <button type="button" onClick={() => setIsCapModalOpen(false)} className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/[0.06] flex items-center justify-center text-slate-500">
+                <LuX className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveCap} className="p-5 space-y-4">
+              <input
+                type="number"
+                min="0"
+                step="any"
+                required
+                autoFocus
+                value={capInput}
+                onChange={(e) => setCapInput(e.target.value)}
+                className="w-full h-11 px-3.5 bg-slate-50 dark:bg-[#090B10] rounded-xl border border-slate-200 dark:border-white/[0.1] text-slate-900 dark:text-white text-lg font-bold font-tabular focus:outline-none focus:border-amber-500"
+              />
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setIsCapModalOpen(false)} className="px-4 h-9 rounded-xl text-[13px] font-semibold text-slate-500">
+                  Cancel
+                </button>
+                <button type="submit" className="px-5 h-9 rounded-xl bg-amber-500 text-slate-950 text-[13px] font-bold">
+                  Save
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
 
 export default Budgets;

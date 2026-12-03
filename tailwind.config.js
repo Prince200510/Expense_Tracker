@@ -57,10 +57,12 @@ module.exports = {
         "on-tertiary-fixed-variant": "#005137"
       },
       borderRadius: {
-        "DEFAULT": "0.125rem",
-        "lg": "0.25rem",
-        "xl": "0.5rem",
-        "full": "0.75rem"
+        "DEFAULT": "0.375rem",
+        "lg": "0.75rem",
+        "xl": "1rem",
+        "2xl": "1.25rem",
+        "3xl": "1.75rem",
+        "full": "9999px"
       },
       spacing: {
         "margin": "1.5rem",

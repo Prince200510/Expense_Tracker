@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AiOutlineLock, AiOutlineUser, AiOutlineEye, AiOutlineEyeInvisible } from 'react-icons/ai';
+import { LuCrown } from 'react-icons/lu';
 import { ref, get } from "firebase/database";
 import { useNavigate } from 'react-router-dom';
 import { database } from '../services/firebase';
@@ -65,10 +66,10 @@ const Login = ({ setIsAuthenticated }) => {
                 {/* Branding */}
                 <div className="relative z-20 p-12 flex flex-col justify-between h-full w-full">
                     <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-blue-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
-                            <span className="material-symbols-outlined text-white text-[24px]">account_balance</span>
+                        <div className="w-10 h-10 rounded-xl bg-amber-400/15 border border-amber-400/30 text-amber-400 flex items-center justify-center shadow-lg shadow-amber-500/10">
+                            <LuCrown className="w-5 h-5" />
                         </div>
-                        <span className="text-white font-bold text-2xl tracking-tight">VaultERP</span>
+                        <span className="text-white font-bold text-2xl tracking-tight">Crown<span className="text-amber-400">Ledger</span></span>
                     </div>
                     <div className="max-w-md">
                         <h1 className="text-4xl lg:text-5xl font-bold text-white leading-tight mb-6 tracking-tight">
@@ -85,10 +86,10 @@ const Login = ({ setIsAuthenticated }) => {
             <div className="w-full md:w-[45%] flex items-center justify-center p-6 sm:p-12 relative z-20">
                 <div className="w-full max-w-[420px] bg-[#121212]/80 backdrop-blur-xl border border-white/5 p-8 sm:p-10 rounded-3xl shadow-2xl">
                     <div className="md:hidden flex items-center gap-3 mb-10">
-                        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-400 to-blue-500 flex items-center justify-center shadow-lg">
-                            <span className="material-symbols-outlined text-white text-[18px]">account_balance</span>
+                        <div className="w-8 h-8 rounded-lg bg-amber-400/15 border border-amber-400/30 text-amber-400 flex items-center justify-center shadow-lg">
+                            <LuCrown className="w-4 h-4" />
                         </div>
-                        <span className="text-white font-bold text-xl tracking-tight">VaultERP</span>
+                        <span className="text-white font-bold text-xl tracking-tight">Crown<span className="text-amber-400">Ledger</span></span>
                     </div>
 
                     <div className="mb-10 text-center md:text-left">

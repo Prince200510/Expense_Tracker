@@ -1,358 +1,396 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { ref, onValue, push, remove, update } from "firebase/database";
+import React, { useState, useEffect, useMemo } from 'react';
+import { ref, onValue, push, remove, update } from 'firebase/database';
 import { database } from '../services/firebase';
-import { FaTrash, FaEdit, FaPalette, FaTimes, FaPlus } from 'react-icons/fa';
 import Swal from 'sweetalert2';
-import './note.css';
+import {
+  LuStickyNote,
+  LuPlus,
+  LuSearch,
+  LuTrash2,
+  LuX,
+  LuCheck,
+  LuClock
+} from 'react-icons/lu';
 
-const COLORS = [
-  '#ffffff', 
-  '#f28b82',
-  '#fbbc04', 
-  '#fff475', 
-  '#ccff90', 
-  '#a7ffeb', 
-  '#cbf0f8', 
-  '#aecbfa', 
-  '#d7aefb', 
-  '#fdcfe8', 
-  '#e6c9a8', 
-  '#e8eaed', 
+const ACCENTS = [
+  { id: 'default', label: 'Neutral', dot: 'bg-slate-400', border: 'border-slate-200/80 dark:border-white/[0.08]' },
+  { id: 'amber', label: 'Gold', dot: 'bg-amber-400', border: 'border-amber-400/50 dark:border-amber-400/35' },
+  { id: 'emerald', label: 'Emerald', dot: 'bg-emerald-400', border: 'border-emerald-400/50 dark:border-emerald-400/35' },
+  { id: 'indigo', label: 'Indigo', dot: 'bg-indigo-400', border: 'border-indigo-400/50 dark:border-indigo-400/35' },
+  { id: 'rose', label: 'Rose', dot: 'bg-rose-400', border: 'border-rose-400/50 dark:border-rose-400/35' },
+  { id: 'sky', label: 'Sky', dot: 'bg-sky-400', border: 'border-sky-400/50 dark:border-sky-400/35' }
 ];
 
+const getAccentObj = (val) => ACCENTS.find((a) => a.id === val) || ACCENTS[0];
+
 const Save_note = () => {
-    // New note state
-    const [title, setTitle] = useState('');
-    const [note, setNote] = useState('');
-    const [color, setColor] = useState(COLORS[0]);
-    const [showColorPalette, setShowColorPalette] = useState(false);
-    
-    // Notes list
-    const [notes, setNotes] = useState([]);
+  const [title, setTitle] = useState('');
+  const [note, setNote] = useState('');
+  const [accent, setAccent] = useState('default');
+  const [searchQuery, setSearchQuery] = useState('');
 
-    // Modal / Edit state
-    const [isModalOpen, setIsModalOpen] = useState(false);
-    const [selectedNote, setSelectedNote] = useState(null);
-    const [editTitle, setEditTitle] = useState('');
-    const [editNote, setEditNote] = useState('');
-    const [editColor, setEditColor] = useState('');
-    const [showEditColorPalette, setShowEditColorPalette] = useState(false);
+  const [notes, setNotes] = useState([]);
+  const [isLoaded, setIsLoaded] = useState(false);
 
-    useEffect(() => {
-        const dataRetrieval = ref(database, 'keep_note');
-        const unsubscribe = onValue(dataRetrieval, (snapshot) => {
-          if (snapshot.exists()) {
-            const data = snapshot.val();
-            const notesList = Object.keys(data).map(key => ({
-              id: key,
-              ...data[key]
-            }));
-            setNotes(notesList.reverse());
-          } else {
-            setNotes([]);
-          }
-        });
-    
-        return () => unsubscribe();
-      }, []);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedNote, setSelectedNote] = useState(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editNote, setEditNote] = useState('');
+  const [editAccent, setEditAccent] = useState('default');
 
-    const handleKeyDown = (e, text, setText) => {
-        if (e.key === 'Enter') {
-          const cursorPosition = e.target.selectionStart;
-          const textBeforeCursor = text.substring(0, cursorPosition);
-          const textAfterCursor = text.substring(cursorPosition);
-          const lines = textBeforeCursor.split('\n');
-          const currentLine = lines[lines.length - 1];
-          
-          // Match bullet (- or *) or number (1.)
-          const bulletMatch = currentLine.match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
-          // Also match empty bullet lines
-          const emptyBulletMatch = currentLine.match(/^(\s*)([-*]|\d+\.)\s*$/);
-          
-          if (emptyBulletMatch) {
-             // If user hits enter on an empty bullet, remove the bullet and go to new line
-             e.preventDefault();
-             const newTextBefore = textBeforeCursor.substring(0, textBeforeCursor.length - currentLine.length);
-             setText(newTextBefore + '\n' + textAfterCursor);
-             setTimeout(() => {
-                e.target.selectionStart = e.target.selectionEnd = newTextBefore.length + 1;
-             }, 0);
-          } else if (bulletMatch) {
-            e.preventDefault();
-            const prefix = bulletMatch[1];
-            const listMarker = bulletMatch[2];
-            
-            let newMarker = listMarker;
-            if (/\d+\./.test(listMarker)) {
-                newMarker = `${parseInt(listMarker) + 1}.`;
-            }
-            
-            const insertStr = `\n${prefix}${newMarker} `;
-            const newText = textBeforeCursor + insertStr + textAfterCursor;
-            setText(newText);
-            
-            setTimeout(() => {
-                e.target.selectionStart = e.target.selectionEnd = cursorPosition + insertStr.length;
-            }, 0);
-          }
+  useEffect(() => {
+    const dataRetrieval = ref(database, 'keep_note');
+    const unsubscribe = onValue(dataRetrieval, (snapshot) => {
+      if (snapshot.exists()) {
+        const data = snapshot.val();
+        const notesList = Object.keys(data).map((key) => ({
+          id: key,
+          ...data[key]
+        }));
+        setNotes(notesList.reverse());
+      } else {
+        setNotes([]);
+      }
+      setIsLoaded(true);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  const handleKeyDown = (e, text, setText) => {
+    if (e.key === 'Enter') {
+      const cursorPosition = e.target.selectionStart;
+      const textBeforeCursor = text.substring(0, cursorPosition);
+      const textAfterCursor = text.substring(cursorPosition);
+      const lines = textBeforeCursor.split('\n');
+      const currentLine = lines[lines.length - 1];
+
+      const bulletMatch = currentLine.match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
+      const emptyBulletMatch = currentLine.match(/^(\s*)([-*]|\d+\.)\s*$/);
+
+      if (emptyBulletMatch) {
+        e.preventDefault();
+        const newTextBefore = textBeforeCursor.substring(0, textBeforeCursor.length - currentLine.length);
+        setText(newTextBefore + '\n' + textAfterCursor);
+        setTimeout(() => {
+          e.target.selectionStart = e.target.selectionEnd = newTextBefore.length + 1;
+        }, 0);
+      } else if (bulletMatch) {
+        e.preventDefault();
+        const prefix = bulletMatch[1];
+        const listMarker = bulletMatch[2];
+        let newMarker = listMarker;
+        if (/\d+\./.test(listMarker)) {
+          newMarker = `${parseInt(listMarker, 10) + 1}.`;
         }
+        const insertStr = `\n${prefix}${newMarker} `;
+        const newText = textBeforeCursor + insertStr + textAfterCursor;
+        setText(newText);
+        setTimeout(() => {
+          e.target.selectionStart = e.target.selectionEnd = cursorPosition + insertStr.length;
+        }, 0);
+      }
+    }
+  };
+
+  const formatDateAndTime = () => {
+    const now = new Date();
+    return {
+      date: now.toLocaleDateString('en-GB'),
+      time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
+  };
 
-    const formatDateAndTime = () => {
-        const now = new Date();
-        const date = now.toLocaleDateString();
-        const time = now.toLocaleTimeString('en-US', {
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: true
-        });
-        return { date, time };
-    };
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!title.trim() && !note.trim()) return;
+    const { date, time } = formatDateAndTime();
+    await push(ref(database, 'keep_note'), {
+      title: title.trim(),
+      note: note.trim(),
+      color: accent,
+      date,
+      time
+    });
+    setTitle('');
+    setNote('');
+    setAccent('default');
+  };
 
-    const save = async ()  => {
-        if(!title && !note){
-            return;
-        } 
-        const { date, time } = formatDateAndTime();
-        const store_data = {
-            title: title || '',
-            note: note || '',
-            color: color,
-            date: date,
-            time: time
-        }
-        const save_data = ref(database, 'keep_note');
-        await push(save_data, store_data);
-        setTitle('');
-        setNote('');
-        setColor(COLORS[0]);
-        setShowColorPalette(false);
-    };
+  const deleteNote = async (id, e) => {
+    e.stopPropagation();
+    const result = await Swal.fire({
+      title: 'Delete Note?',
+      text: 'This note will be permanently removed.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#e11d48',
+      cancelButtonColor: '#64748b',
+      confirmButtonText: 'Delete'
+    });
 
-    const deleteNote = async (id, e) => {
-        e.stopPropagation(); // Prevent opening modal
-        const result = await Swal.fire({
-            title: 'Delete Note?',
-            text: "You won't be able to revert this!",
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#d33',
-            cancelButtonColor: '#3085d6',
-            confirmButtonText: 'Yes, delete it!'
-        });
+    if (result.isConfirmed) {
+      await remove(ref(database, `keep_note/${id}`));
+      if (isModalOpen && selectedNote?.id === id) {
+        closeModal();
+      }
+    }
+  };
 
-        if (result.isConfirmed) {
-            const noteRef = ref(database, `keep_note/${id}`);
-            await remove(noteRef);
-            if (isModalOpen && selectedNote?.id === id) {
-                closeModal();
-            }
-        }
-    };
+  const openModal = (noteItem) => {
+    setSelectedNote(noteItem);
+    setEditTitle(noteItem.title || '');
+    setEditNote(noteItem.note || '');
+    setEditAccent(ACCENTS.some((a) => a.id === noteItem.color) ? noteItem.color : 'default');
+    setIsModalOpen(true);
+  };
 
-    const openModal = (noteItem) => {
-        setSelectedNote(noteItem);
-        setEditTitle(noteItem.title);
-        setEditNote(noteItem.note);
-        setEditColor(noteItem.color || COLORS[0]);
-        setIsModalOpen(true);
-    };
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setSelectedNote(null);
+  };
 
-    const closeModal = () => {
-        setIsModalOpen(false);
-        setSelectedNote(null);
-        setShowEditColorPalette(false);
-    };
+  const updateNote = async () => {
+    if (!selectedNote) return;
+    const { date, time } = formatDateAndTime();
+    await update(ref(database, `keep_note/${selectedNote.id}`), {
+      title: editTitle,
+      note: editNote,
+      color: editAccent,
+      updated_date: date,
+      updated_time: time
+    });
+    closeModal();
+  };
 
-    const updateNote = async () => {
-        if (selectedNote) {
-            const { date, time } = formatDateAndTime(); // Option to update modified time, or keep original. Let's update it.
-            const noteRef = ref(database, `keep_note/${selectedNote.id}`);
-            await update(noteRef, {
-                title: editTitle,
-                note: editNote,
-                color: editColor,
-                updated_date: date,
-                updated_time: time
-            });
-            closeModal();
-        }
-    };
+  const filteredNotes = useMemo(() => {
+    if (!searchQuery.trim()) return notes;
+    const q = searchQuery.toLowerCase();
+    return notes.filter(
+      (n) => (n.title && n.title.toLowerCase().includes(q)) || (n.note && n.note.toLowerCase().includes(q))
+    );
+  }, [notes, searchQuery]);
 
-    return(
-        <div className="p-4 md:p-8 w-full max-w-7xl mx-auto flex flex-col items-center">
-            
-            {/* Create Note Input Area */}
-            <div 
-                className="w-full max-w-2xl bg-white rounded-xl shadow-md border border-gray-200 transition-all duration-300 relative group overflow-hidden mb-12"
-                style={{ backgroundColor: color }}
-            >
-                <div className="p-4 flex flex-col gap-3">
-                    <input 
-                        type="text" 
-                        value={title} 
-                        onChange={(e) => setTitle(e.target.value)} 
-                        placeholder="Title"
-                        className="w-full bg-transparent border-none outline-none font-bold text-lg text-gray-800 placeholder-gray-500"
-                    />
-                    <textarea 
-                        value={note} 
-                        onChange={(e) => setNote(e.target.value)} 
-                        onKeyDown={(e) => handleKeyDown(e, note, setNote)}
-                        placeholder="Take a note... (Use -, *, or 1. for lists)"
-                        className="w-full bg-transparent border-none outline-none text-gray-700 resize-none min-h-[80px]"
-                    />
-                </div>
-                
-                <div className="flex justify-between items-center p-2 bg-black/5 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <div className="relative">
-                        <button 
-                            className="p-2 rounded-full hover:bg-black/10 text-gray-600 tooltip-trigger"
-                            onClick={() => setShowColorPalette(!showColorPalette)}
-                            title="Background options"
-                        >
-                            <FaPalette />
-                        </button>
-                        {showColorPalette && (
-                            <div className="absolute top-10 left-0 bg-white p-2 rounded-lg shadow-xl border border-gray-200 flex flex-wrap gap-2 w-48 z-10">
-                                {COLORS.map(c => (
-                                    <div 
-                                        key={c}
-                                        onClick={() => setColor(c)}
-                                        className={`w-6 h-6 rounded-full cursor-pointer border hover:border-gray-600 ${color === c ? 'border-gray-800 border-2' : 'border-gray-300'}`}
-                                        style={{ backgroundColor: c }}
-                                    />
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                    <button 
-                        onClick={save}
-                        className="px-4 py-1.5 font-semibold text-gray-800 hover:bg-black/10 rounded-md transition-colors"
-                    >
-                        Close
-                    </button>
-                </div>
-            </div>
-
-            {/* Notes Grid */}
-            <div className="w-full masonry-grid">
-                {notes.length > 0 ? (
-                    notes.map(noteItem => (
-                        <div 
-                            key={noteItem.id} 
-                            className="masonry-item bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden cursor-pointer group hover:shadow-md transition-shadow relative mb-4"
-                            style={{ backgroundColor: noteItem.color || '#fff' }}
-                            onClick={() => openModal(noteItem)}
-                        >
-                            <div className="p-4 max-h-[350px] relative overflow-hidden">
-                                {noteItem.title && <h3 className="font-bold text-lg mb-2 text-gray-800">{noteItem.title}</h3>}
-                                <div className="text-gray-700 whitespace-pre-wrap font-normal break-words text-sm leading-relaxed">
-                                    {noteItem.note}
-                                </div>
-                                {/* Fade out effect for long notes */}
-                                <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-[var(--card-bg)] to-transparent opacity-0 pointer-events-none" style={{ '--card-bg': noteItem.color || '#fff', opacity: 1 }}></div>
-                            </div>
-                            
-                            <div className="px-4 pb-2 opacity-0 group-hover:opacity-100 transition-opacity flex justify-between items-center absolute bottom-0 left-0 right-0 bg-black/5 backdrop-blur-sm">
-                                <span className="text-[10px] text-gray-500 font-medium">{noteItem.date} {noteItem.time}</span>
-                                <button 
-                                    className="p-2 text-gray-600 hover:text-red-500 transition-colors"
-                                    onClick={(e) => deleteNote(noteItem.id, e)}
-                                    title="Delete note"
-                                >
-                                    <FaTrash size={14} />
-                                </button>
-                            </div>
-                        </div>
-                    ))
-                ) : (
-                    <div className="w-full flex justify-center mt-12 opacity-50">
-                        <div className="text-center">
-                            <FaEdit size={48} className="mx-auto mb-4 text-gray-400" />
-                            <p className="text-gray-500 text-lg">Notes you add appear here</p>
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            {/* Edit Modal */}
-            {isModalOpen && selectedNote && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={closeModal}>
-                    <div 
-                        className="w-full max-w-2xl rounded-xl shadow-2xl overflow-hidden relative flex flex-col"
-                        style={{ backgroundColor: editColor, maxHeight: '90vh' }}
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="p-5 flex-1 overflow-y-auto min-h-[300px]">
-                            <input 
-                                type="text" 
-                                value={editTitle} 
-                                onChange={(e) => setEditTitle(e.target.value)} 
-                                placeholder="Title"
-                                className="w-full bg-transparent border-none outline-none font-bold text-2xl text-gray-800 placeholder-gray-500 mb-4"
-                            />
-                            <textarea 
-                                value={editNote} 
-                                onChange={(e) => setEditNote(e.target.value)} 
-                                onKeyDown={(e) => handleKeyDown(e, editNote, setEditNote)}
-                                placeholder="Take a note..."
-                                className="w-full bg-transparent border-none outline-none text-gray-700 min-h-[200px] h-[calc(100%-40px)] resize-none"
-                            />
-                        </div>
-                        
-                        <div className="p-3 bg-black/5 flex justify-between items-center">
-                            <div className="flex gap-2">
-                                <div className="relative">
-                                    <button 
-                                        className="p-2 rounded-full hover:bg-black/10 text-gray-600"
-                                        onClick={() => setShowEditColorPalette(!showEditColorPalette)}
-                                        title="Background options"
-                                    >
-                                        <FaPalette size={18} />
-                                    </button>
-                                    {showEditColorPalette && (
-                                        <div className="absolute bottom-12 left-0 bg-white p-2 rounded-lg shadow-xl border border-gray-200 flex flex-wrap gap-2 w-48 z-10">
-                                            {COLORS.map(c => (
-                                                <div 
-                                                    key={c}
-                                                    onClick={() => {
-                                                        setEditColor(c);
-                                                        setShowEditColorPalette(false);
-                                                    }}
-                                                    className={`w-6 h-6 rounded-full cursor-pointer border hover:border-gray-600 ${editColor === c ? 'border-gray-800 border-2' : 'border-gray-300'}`}
-                                                    style={{ backgroundColor: c }}
-                                                />
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                                <span className="p-2 text-xs text-gray-500 self-center">
-                                    Edited {selectedNote.updated_date || selectedNote.date}
-                                </span>
-                            </div>
-                            
-                            <div className="flex gap-2">
-                                <button 
-                                    onClick={closeModal}
-                                    className="px-4 py-2 font-medium text-gray-600 hover:bg-black/10 rounded-md transition-colors"
-                                >
-                                    Cancel
-                                </button>
-                                <button 
-                                    onClick={updateNote}
-                                    className="px-4 py-2 font-bold text-gray-800 bg-white/50 border border-black/10 hover:bg-black/10 rounded-md transition-colors shadow-sm"
-                                >
-                                    Done
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
+  if (!isLoaded) {
+    return (
+      <div className="w-full max-w-[1440px] mx-auto px-4 md:px-8 py-6 space-y-6">
+        <div className="flex items-center justify-between">
+          <div className="space-y-2">
+            <div className="h-7 w-32 rounded-lg skeleton-shimmer" />
+            <div className="h-4 w-56 rounded skeleton-shimmer" />
+          </div>
+          <div className="h-10 w-60 rounded-xl skeleton-shimmer" />
         </div>
-    )
+        <div className="max-w-2xl mx-auto h-36 rounded-2xl skeleton-shimmer" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-44 rounded-2xl bg-white dark:bg-[#11151E] border border-slate-200/80 dark:border-white/[0.07] p-5 space-y-3">
+              <div className="h-5 w-36 rounded skeleton-shimmer" />
+              <div className="h-4 w-full rounded skeleton-shimmer" />
+              <div className="h-4 w-3/4 rounded skeleton-shimmer" />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full max-w-[1440px] mx-auto px-4 md:px-8 py-6 space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-[24px] font-bold text-slate-900 dark:text-white tracking-tight">Notes</h1>
+          <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
+            {notes.length} saved financial {notes.length === 1 ? 'note' : 'notes'} synced with Firebase
+          </p>
+        </div>
+
+        <div className="relative w-full sm:w-72">
+          <LuSearch className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search notes..."
+            className="w-full h-10 pl-10 pr-4 bg-white dark:bg-[#11151E] border border-slate-200/90 dark:border-white/[0.08] rounded-xl text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 dark:focus:border-amber-400/50 shadow-sm dark:shadow-none"
+          />
+        </div>
+      </div>
+
+      {/* Composer */}
+      <form
+        onSubmit={handleSave}
+        className={`max-w-2xl mx-auto bg-white dark:bg-[#11151E] rounded-2xl border ${getAccentObj(accent).border} shadow-sm dark:shadow-none overflow-hidden transition-colors`}
+      >
+        <div className="p-5 space-y-2.5">
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Note title..."
+            className="w-full bg-transparent outline-none text-[16px] font-bold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
+          />
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => handleKeyDown(e, note, setNote)}
+            placeholder="Write a financial reminder, bill checklist, or savings plan... (use -, *, or 1. for lists)"
+            className="w-full bg-transparent outline-none text-[13.5px] text-slate-700 dark:text-slate-300 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none min-h-[84px] leading-relaxed"
+          />
+        </div>
+
+        <div className="px-5 py-3 bg-slate-50/80 dark:bg-white/[0.02] border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            {ACCENTS.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => setAccent(a.id)}
+                title={a.label}
+                className={`w-5 h-5 rounded-full ${a.dot} transition-transform cursor-pointer ${
+                  accent === a.id ? 'ring-2 ring-offset-2 ring-offset-white dark:ring-offset-[#11151E] ring-amber-400 scale-110' : 'opacity-65 hover:opacity-100'
+                }`}
+              />
+            ))}
+          </div>
+
+          <button
+            type="submit"
+            disabled={!title.trim() && !note.trim()}
+            className="h-9 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 text-[12.5px] font-bold flex items-center gap-1.5 disabled:opacity-40 transition-all cursor-pointer"
+          >
+            <LuPlus className="w-4 h-4" />
+            <span>Save Note</span>
+          </button>
+        </div>
+      </form>
+
+      {/* Notes Grid */}
+      {filteredNotes.length > 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredNotes.map((noteItem) => {
+            const acc = getAccentObj(noteItem.color);
+            return (
+              <div
+                key={noteItem.id}
+                onClick={() => openModal(noteItem)}
+                className={`bg-white dark:bg-[#11151E] rounded-2xl border ${acc.border} p-5 shadow-sm dark:shadow-none hover:border-amber-400/50 transition-all cursor-pointer group flex flex-col justify-between min-h-[168px]`}
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${acc.dot}`} />
+                      <h3 className="text-[15px] font-bold text-slate-900 dark:text-white truncate">
+                        {noteItem.title || 'Untitled Note'}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => deleteNote(noteItem.id, e)}
+                      className="w-7 h-7 rounded-lg opacity-60 group-hover:opacity-100 hover:bg-rose-50 dark:hover:bg-rose-500/15 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center justify-center transition-all shrink-0 cursor-pointer"
+                      title="Delete Note"
+                    >
+                      <LuTrash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <p className="text-[13px] text-slate-600 dark:text-slate-400 whitespace-pre-wrap break-words line-clamp-5 leading-relaxed">
+                    {noteItem.note}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 mt-4 pt-3 border-t border-slate-100 dark:border-white/[0.06] text-[11px] text-slate-400 dark:text-slate-500">
+                  <LuClock className="w-3 h-3" />
+                  <span>{noteItem.updated_date || noteItem.date}</span>
+                  {(noteItem.updated_time || noteItem.time) && <span>• {noteItem.updated_time || noteItem.time}</span>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="py-16 text-center bg-white dark:bg-[#11151E] rounded-2xl border border-slate-200/80 dark:border-white/[0.07]">
+          <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.07] text-amber-500 dark:text-amber-400 flex items-center justify-center mx-auto mb-3">
+            <LuStickyNote className="w-5 h-5" />
+          </div>
+          <p className="text-[14.5px] font-semibold text-slate-800 dark:text-slate-200">No notes yet</p>
+          <p className="text-[12.5px] text-slate-500 mt-1">Create a quick note above to track reminders or financial goals.</p>
+        </div>
+      )}
+
+      {/* Edit Modal */}
+      {isModalOpen && selectedNote && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 dark:bg-black/75 backdrop-blur-sm" onClick={closeModal}>
+          <div
+            className={`w-full max-w-xl bg-white dark:bg-[#11151E] rounded-3xl shadow-2xl border ${getAccentObj(editAccent).border} overflow-hidden flex flex-col max-h-[85vh]`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-white/[0.07] flex items-center justify-between">
+              <span className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">Edit Note</span>
+              <button
+                type="button"
+                onClick={closeModal}
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/[0.06] flex items-center justify-center text-slate-500 dark:text-slate-400 cursor-pointer"
+              >
+                <LuX className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 flex-1 overflow-y-auto space-y-3">
+              <input
+                type="text"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                placeholder="Note title..."
+                className="w-full bg-transparent outline-none text-[20px] font-bold text-slate-900 dark:text-white placeholder:text-slate-400"
+              />
+              <textarea
+                value={editNote}
+                onChange={(e) => setEditNote(e.target.value)}
+                onKeyDown={(e) => handleKeyDown(e, editNote, setEditNote)}
+                placeholder="Take a note..."
+                className="w-full bg-transparent outline-none text-[14px] text-slate-700 dark:text-slate-300 min-h-[200px] resize-none leading-relaxed"
+              />
+            </div>
+
+            <div className="px-6 py-4 bg-slate-50/80 dark:bg-white/[0.02] border-t border-slate-100 dark:border-white/[0.07] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                {ACCENTS.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => setEditAccent(a.id)}
+                    className={`w-5 h-5 rounded-full ${a.dot} cursor-pointer ${
+                      editAccent === a.id ? 'ring-2 ring-offset-2 ring-offset-white dark:ring-offset-[#11151E] ring-amber-400 scale-110' : 'opacity-65 hover:opacity-100'
+                    }`}
+                  />
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  className="px-4 h-9 rounded-xl text-[13px] font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={updateNote}
+                  className="px-5 h-9 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-[13px] font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <LuCheck className="w-4 h-4" />
+                  <span>Save</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
 
 export default Save_note;

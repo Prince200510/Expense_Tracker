@@ -1,13 +1,43 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  LuLayoutDashboard,
+  LuArrowLeftRight,
+  LuPieChart,
+  LuBarChart3,
+  LuStickyNote,
+  LuPlus,
+  LuLogOut,
+  LuSearch,
+  LuX,
+  LuCrown,
+  LuShieldCheck,
+  LuMenu,
+  LuSun,
+  LuMoon
+} from 'react-icons/lu';
 import QuickAddModal from '../components/Dashboard/QuickAddModal';
+import { useTheme } from '../contexts/ThemeContext';
+
+const NAV_ITEMS = [
+  { to: '/expense/main', match: 'main', label: 'Overview', icon: LuLayoutDashboard },
+  { to: '/expense/transactions', match: 'transactions', label: 'Transactions', icon: LuArrowLeftRight },
+  { to: '/expense/budgets', match: 'budgets', label: 'Budgets', icon: LuPieChart },
+  { to: '/expense/reports', match: 'reports', label: 'Analytics', icon: LuBarChart3 },
+  { to: '/expense/savenote', match: 'savenote', label: 'Notes', icon: LuStickyNote }
+];
 
 const DashboardLayout = ({ children, setIsAuthenticated }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname;
+  const { theme, toggleTheme } = useTheme();
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const storedUser = localStorage.getItem('vault_user') || 'Prince';
+  const userInitial = storedUser.charAt(0).toUpperCase();
 
   const handleLogout = () => {
     localStorage.removeItem('vault_auth_token');
@@ -16,78 +46,114 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
     navigate('/');
   };
 
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    if (searchQuery.trim()) {
+      navigate('/expense/transactions');
+    }
+  };
+
   return (
-    <div className="bg-surface font-body-md text-on-surface antialiased flex min-h-screen">
-      
+    <div className="bg-[#F4F6FA] dark:bg-[#090B10] text-slate-900 dark:text-slate-100 antialiased flex min-h-screen transition-colors duration-200">
       {/* --- DESKTOP SIDEBAR --- */}
-      <aside className="hidden md:flex fixed left-0 top-0 h-screen w-60 bg-surface-container-lowest border-r border-outline-variant/40 z-50 flex-col justify-between select-none">
+      <aside className="hidden md:flex fixed left-0 top-0 h-screen w-64 bg-white dark:bg-[#0D1017] border-r border-slate-200/80 dark:border-white/[0.06] z-50 flex-col justify-between select-none transition-colors duration-200">
         <div className="flex flex-col flex-1 overflow-y-auto">
-          <div className="h-14 px-margin border-b border-outline-variant/30 flex items-center gap-space-sm">
+          {/* Brand Header */}
+          <div className="h-16 px-6 flex items-center gap-3 border-b border-slate-100 dark:border-white/[0.06]">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/10 dark:bg-amber-400/15 border border-amber-500/25 dark:border-amber-400/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <LuCrown className="w-[18px] h-[18px]" />
+            </div>
             <div className="flex flex-col min-w-0">
-              <span className="font-headline-md text-headline-md text-on-surface tracking-tight truncate leading-tight">VaultERP</span>
-              <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Personal Wealth OS</span>
+              <span className="text-[15px] font-bold text-slate-900 dark:text-white tracking-tight leading-none">
+                Crown<span className="text-amber-600 dark:text-amber-400">Ledger</span>
+              </span>
+              <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 mt-1">Private Wealth</span>
             </div>
           </div>
-          <div className="px-space-md py-space-sm">
-            <span className="px-space-sm py-space-xs font-label-caps text-label-caps text-outline uppercase tracking-wider block">FINANCIAL CORE</span>
-            <nav className="mt-space-xs space-y-0.5">
-              <Link to="/expense/main" className={`flex items-center justify-between px-space-sm py-space-xs transition-colors rounded-lg shadow-sm ${currentPath.includes('main') ? 'bg-primary text-on-primary font-medium' : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'}`}>
-                <div className="flex items-center gap-space-sm">
-                  <span className="material-symbols-outlined text-[18px]">dashboard</span>
-                  <span className="font-body-md text-body-md">Dashboard</span>
-                </div>
-              </Link>
-              <Link to="/expense/transactions" className={`flex items-center justify-between px-space-sm py-space-xs rounded-lg transition-colors ${currentPath.includes('transactions') ? 'bg-primary text-on-primary font-medium' : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'}`}>
-                <div className="flex items-center gap-space-sm">
-                  <span className="material-symbols-outlined text-[18px]">receipt_long</span>
-                  <span className="font-body-md text-body-md">Transactions</span>
-                </div>
-              </Link>
-              <Link to="/expense/budgets" className={`flex items-center justify-between px-space-sm py-space-xs rounded-lg transition-colors ${currentPath.includes('budgets') ? 'bg-primary text-on-primary font-medium' : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'}`}>
-                <div className="flex items-center gap-space-sm">
-                  <span className="material-symbols-outlined text-[18px]">pie_chart</span>
-                  <span className="font-body-md text-body-md">Budgets</span>
-                </div>
-              </Link>
-              <Link to="/expense/reports" className={`flex items-center justify-between px-space-sm py-space-xs rounded-lg transition-colors ${currentPath.includes('reports') ? 'bg-primary text-on-primary font-medium' : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'}`}>
-                <div className="flex items-center gap-space-sm">
-                  <span className="material-symbols-outlined text-[18px]">description</span>
-                  <span className="font-body-md text-body-md">Reports</span>
-                </div>
-              </Link>
-              <Link to="/expense/savenote" className={`flex items-center justify-between px-space-sm py-space-xs rounded-lg transition-colors ${currentPath.includes('savenote') ? 'bg-primary text-on-primary font-medium' : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'}`}>
-                <div className="flex items-center gap-space-sm">
-                  <span className="material-symbols-outlined text-[18px]">note</span>
-                  <span className="font-body-md text-body-md">Notes</span>
-                </div>
-              </Link>
+
+          {/* Primary Navigation */}
+          <div className="px-3.5 py-6">
+            <span className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 block mb-3">
+              Navigation
+            </span>
+            <nav className="space-y-1">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive = currentPath.includes(item.match);
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] font-medium transition-all duration-150 ${
+                      isActive
+                        ? 'bg-slate-900 dark:bg-white/[0.08] text-white border border-slate-900 dark:border-white/[0.08] shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
+                    }`}
+                  >
+                    <Icon className={`w-[17px] h-[17px] ${isActive ? 'text-amber-400' : 'text-slate-400 dark:text-slate-500'}`} />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
             </nav>
           </div>
         </div>
-        <div className="p-space-md border-t border-outline-variant/30 bg-surface-container-low/40">
-          <div className="p-space-sm bg-surface-container-lowest border border-outline-variant/40 rounded-lg flex flex-col gap-1">
-            <div className="flex items-center justify-between">
-              <span className="font-label-caps text-label-caps text-on-surface font-semibold">Tier 1 Executive</span>
-              <span className="material-symbols-outlined text-[16px] text-secondary">verified_user</span>
+
+        {/* Bottom User Status Card */}
+        <div className="p-4 border-t border-slate-100 dark:border-white/[0.06]">
+          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#11151E] border border-slate-200/70 dark:border-white/[0.06] flex items-center justify-between">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 text-xs font-extrabold flex items-center justify-center shrink-0">
+                {userInitial}
+              </div>
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold text-slate-900 dark:text-white truncate">{storedUser}</div>
+                <div className="flex items-center gap-1.5 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
+                  <span>Live Sync</span>
+                </div>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-on-tertiary-container animate-pulse"></span>
-              <span className="font-label-sm text-label-sm text-on-surface-variant truncate">Live</span>
-            </div>
+            <LuShieldCheck className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
           </div>
         </div>
       </aside>
 
       {/* --- MOBILE HEADER --- */}
-      <header className="md:hidden fixed top-0 w-full z-[70] pt-safe bg-transparent transition-all duration-300 pointer-events-none">
-        <div className="h-16 px-5 flex items-center justify-between pointer-events-auto">
-          {/* Hamburger Menu & Profile Image */}
-          <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-white/20 shadow-sm flex-shrink-0 cursor-pointer" onClick={() => setIsMobileDrawerOpen(true)}>
-             <img src="/prince.png" alt="Profile" className="w-full h-full object-cover" />
-          </div>
+      <header className="md:hidden fixed top-0 w-full z-[70] pt-safe bg-white/85 dark:bg-[#090B10]/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.06]">
+        <div className="h-14 px-4 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setIsMobileDrawerOpen(true)}
+            className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 flex items-center justify-center active:scale-95 transition-transform"
+            aria-label="Open Menu"
+          >
+            <LuMenu className="w-4 h-4" />
+          </button>
+
           <div className="flex items-center gap-2">
-            <button onClick={handleLogout} className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center text-white hover:bg-white/30 transition-colors shadow-sm">
-              <span className="material-symbols-outlined text-[20px]">logout</span>
+            <LuCrown className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+            <span className="text-[14px] font-bold text-slate-900 dark:text-white tracking-tight">
+              Crown<span className="text-amber-600 dark:text-amber-400">Ledger</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08] text-slate-700 dark:text-amber-400 flex items-center justify-center active:scale-95 transition-transform"
+              aria-label="Toggle Theme"
+            >
+              {theme === 'dark' ? <LuSun className="w-4 h-4" /> : <LuMoon className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 flex items-center justify-center active:scale-95 transition-transform"
+              aria-label="Sign Out"
+            >
+              <LuLogOut className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -95,135 +161,213 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
 
       {/* --- MOBILE SIDEBAR DRAWER --- */}
       <div className={`md:hidden fixed inset-0 z-[80] ${isMobileDrawerOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
-        {/* Backdrop */}
-        <div 
-          className={`absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity duration-300 ${isMobileDrawerOpen ? 'opacity-100' : 'opacity-0'}`}
+        <div
+          className={`absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 ${
+            isMobileDrawerOpen ? 'opacity-100' : 'opacity-0'
+          }`}
           onClick={() => setIsMobileDrawerOpen(false)}
-        ></div>
-        
-        {/* Drawer panel */}
-        <div className={`absolute top-0 left-0 h-full w-64 bg-white shadow-2xl transition-transform duration-300 ease-in-out flex flex-col ${isMobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-          <div className="p-6 pb-4 border-b border-gray-100 bg-gradient-to-br from-indigo-50 to-purple-50">
-             <div className="flex justify-between items-start mb-4">
-               <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-white shadow-sm">
-                 <img src="/prince.png" alt="Profile" className="w-full h-full object-cover" />
-               </div>
-               <button onClick={() => setIsMobileDrawerOpen(false)} className="p-3 -m-2 relative z-10 pointer-events-auto cursor-pointer rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors">
-                  <span className="material-symbols-outlined text-[24px]">close</span>
-               </button>
-             </div>
-             <div className="font-bold text-lg text-gray-800 tracking-tight">Prince Maurya</div>
-             <div className="text-xs text-gray-500 flex items-center gap-1 mt-0.5">
-               <span className="w-1.5 h-1.5 rounded-full bg-green-500"></span> Pro Member
-             </div>
+        />
+        <div
+          className={`absolute top-0 left-0 h-full w-72 bg-white dark:bg-[#0D1017] border-r border-slate-200 dark:border-white/[0.08] shadow-2xl transition-transform duration-300 ease-out flex flex-col ${
+            isMobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          <div className="p-6 pb-5 border-b border-slate-100 dark:border-white/[0.06]">
+            <div className="flex justify-between items-center mb-5">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/10 dark:bg-amber-400/15 border border-amber-500/25 dark:border-amber-400/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                  <LuCrown className="w-[18px] h-[18px]" />
+                </div>
+                <span className="font-bold text-[15px] text-slate-900 dark:text-white tracking-tight">
+                  Crown<span className="text-amber-600 dark:text-amber-400">Ledger</span>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobileDrawerOpen(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/[0.06] flex items-center justify-center text-slate-500 dark:text-slate-300 transition-colors"
+              >
+                <LuX className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="text-[14px] font-semibold text-slate-900 dark:text-white">{storedUser}</div>
+            <div className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 mt-0.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
+              <span>Firebase Live Sync</span>
+            </div>
           </div>
-          
-          <div className="flex-1 overflow-y-auto py-4">
-             <nav className="px-3 space-y-1">
-               <Link to="/expense/main" onClick={() => setIsMobileDrawerOpen(false)} className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all ${currentPath.includes('main') ? 'bg-indigo-50 text-indigo-600 font-semibold' : 'text-gray-600 hover:bg-gray-50'}`}>
-                 <span className="material-symbols-outlined text-[22px]">dashboard</span>
-                 <span className="text-[15px]">Dashboard</span>
-               </Link>
-               <Link to="/expense/transactions" onClick={() => setIsMobileDrawerOpen(false)} className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all ${currentPath.includes('transactions') ? 'bg-indigo-50 text-indigo-600 font-semibold' : 'text-gray-600 hover:bg-gray-50'}`}>
-                 <span className="material-symbols-outlined text-[22px]">receipt_long</span>
-                 <span className="text-[15px]">Ledger</span>
-               </Link>
-               <Link to="/expense/budgets" onClick={() => setIsMobileDrawerOpen(false)} className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all ${currentPath.includes('budgets') ? 'bg-indigo-50 text-indigo-600 font-semibold' : 'text-gray-600 hover:bg-gray-50'}`}>
-                 <span className="material-symbols-outlined text-[22px]">pie_chart</span>
-                 <span className="text-[15px]">Budgets</span>
-               </Link>
-               <Link to="/expense/reports" onClick={() => setIsMobileDrawerOpen(false)} className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all ${currentPath.includes('reports') ? 'bg-indigo-50 text-indigo-600 font-semibold' : 'text-gray-600 hover:bg-gray-50'}`}>
-                 <span className="material-symbols-outlined text-[22px]">description</span>
-                 <span className="text-[15px]">Reports</span>
-               </Link>
-               <Link to="/expense/savenote" onClick={() => setIsMobileDrawerOpen(false)} className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all ${currentPath.includes('savenote') ? 'bg-indigo-50 text-indigo-600 font-semibold' : 'text-gray-600 hover:bg-gray-50'}`}>
-                 <span className="material-symbols-outlined text-[22px]">note</span>
-                 <span className="text-[15px]">Notes</span>
-               </Link>
-             </nav>
+
+          <div className="flex-1 overflow-y-auto py-4 px-3">
+            <nav className="space-y-1">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive = currentPath.includes(item.match);
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setIsMobileDrawerOpen(false)}
+                    className={`flex items-center gap-3 px-4 py-3 rounded-xl text-[14px] font-medium transition-all ${
+                      isActive
+                        ? 'bg-slate-900 dark:bg-white/[0.08] text-white border border-slate-900 dark:border-white/[0.08]'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <Icon className={`w-[18px] h-[18px] ${isActive ? 'text-amber-400' : 'text-slate-400 dark:text-slate-500'}`} />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
           </div>
-          
-          <div className="p-4 border-t border-gray-100">
-             <button onClick={() => { setIsMobileDrawerOpen(false); handleLogout(); }} className="flex items-center gap-3 px-4 py-3 w-full text-left text-red-500 font-medium hover:bg-red-50 rounded-xl transition-colors">
-               <span className="material-symbols-outlined text-[20px]">logout</span>
-               <span className="text-[15px]">Sign Out</span>
-             </button>
+
+          <div className="p-4 border-t border-slate-100 dark:border-white/[0.06] space-y-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex items-center gap-3 px-4 py-2.5 w-full text-left text-slate-700 dark:text-slate-300 font-medium hover:bg-slate-100 dark:hover:bg-white/[0.05] rounded-xl transition-colors text-[14px]"
+            >
+              {theme === 'dark' ? <LuSun className="w-[18px] h-[18px] text-amber-400" /> : <LuMoon className="w-[18px] h-[18px] text-slate-500" />}
+              <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileDrawerOpen(false);
+                handleLogout();
+              }}
+              className="flex items-center gap-3 px-4 py-2.5 w-full text-left text-rose-600 dark:text-rose-400 font-medium hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-xl transition-colors text-[14px]"
+            >
+              <LuLogOut className="w-[18px] h-[18px]" />
+              <span>Sign Out</span>
+            </button>
           </div>
         </div>
       </div>
 
       {/* --- MAIN CONTENT AREA --- */}
-      <div className="md:pl-60 flex flex-col min-h-screen w-full">
+      <div className="md:pl-64 flex flex-col min-h-screen w-full min-w-0">
         {/* DESKTOP TOP HEADER */}
-        <header className="hidden md:flex fixed top-0 left-60 right-0 h-14 bg-surface-container-lowest/90 backdrop-blur-md border-b border-outline-variant/40 z-40 items-center justify-between px-margin gap-gutter">
-          <div className="flex items-center flex-1 max-w-lg">
+        <header className="hidden md:flex fixed top-0 left-64 right-0 h-16 bg-white/85 dark:bg-[#090B10]/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.06] z-40 items-center justify-between px-8 gap-6 transition-colors duration-200">
+          <form onSubmit={handleSearchSubmit} className="flex items-center flex-1 max-w-md">
             <div className="relative w-full">
-              <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-outline text-[18px]">search</span>
-              <input type="text" placeholder="Search transactions..." className="w-full h-8 pl-8 pr-16 bg-surface border border-outline-variant/50 rounded text-on-surface placeholder:text-outline text-body-md font-body-md focus:outline-none focus:border-secondary transition-colors" />
+              <LuSearch className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search transactions, merchants..."
+                className="w-full h-10 pl-10 pr-4 bg-slate-100/80 dark:bg-[#11151E] hover:bg-slate-100 dark:hover:bg-[#151A25] focus:bg-white dark:focus:bg-[#151A25] border border-slate-200/70 dark:border-white/[0.07] focus:border-amber-500/50 dark:focus:border-amber-400/40 rounded-xl text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none transition-all"
+              />
             </div>
-          </div>
-          <div className="flex items-center gap-space-md">
-            <button onClick={() => setIsQuickAddOpen(true)} className="h-8 px-3 bg-secondary hover:bg-on-secondary-fixed-variant text-on-secondary rounded flex items-center gap-1.5 text-body-md font-body-md font-medium shadow-sm transition-colors">
-              <span className="material-symbols-outlined text-[16px]">add</span>
-              <span>Quick Add</span>
+          </form>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="h-10 px-3 bg-slate-100 hover:bg-slate-200/80 dark:bg-[#11151E] dark:hover:bg-[#171C28] border border-slate-200/80 dark:border-white/[0.07] text-slate-700 dark:text-slate-200 rounded-xl flex items-center gap-2 text-[12.5px] font-semibold transition-all cursor-pointer"
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            >
+              {theme === 'dark' ? (
+                <>
+                  <LuSun className="w-4 h-4 text-amber-400" />
+                  <span>Light</span>
+                </>
+              ) : (
+                <>
+                  <LuMoon className="w-4 h-4 text-slate-600" />
+                  <span>Dark</span>
+                </>
+              )}
             </button>
-            <div className="h-6 w-px bg-outline-variant/40 mx-1"></div>
-            <button onClick={handleLogout} className="h-8 px-3 bg-surface-container hover:bg-error/10 hover:text-error text-on-surface-variant rounded flex items-center gap-1.5 text-body-md font-body-md transition-colors" title="Logout">
-              <span className="material-symbols-outlined text-[16px]">logout</span>
+
+            <button
+              type="button"
+              onClick={() => setIsQuickAddOpen(true)}
+              className="h-10 px-4 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 rounded-xl flex items-center gap-2 text-[13px] font-bold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+            >
+              <LuPlus className="w-4 h-4" />
+              <span>Add Expense</span>
             </button>
-            <div className="flex items-center gap-2.5 cursor-pointer">
-              <div className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface font-semibold">U</div>
-            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-10 h-10 bg-slate-100 hover:bg-rose-50 dark:bg-[#11151E] dark:hover:bg-rose-500/15 border border-slate-200/80 dark:border-white/[0.07] hover:border-rose-300 dark:hover:border-rose-500/30 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-xl flex items-center justify-center transition-colors cursor-pointer"
+              title="Sign Out"
+            >
+              <LuLogOut className="w-[17px] h-[17px]" />
+            </button>
           </div>
         </header>
 
         {/* PAGE CONTENT */}
-        <main className="w-full pt-0 md:pt-14 pb-24 md:pb-8 flex-1 bg-surface md:bg-surface">
+        <main className="w-full pt-14 md:pt-16 pb-28 md:pb-10 flex-1 bg-[#F4F6FA] dark:bg-[#090B10] transition-colors duration-200">
           {children}
         </main>
       </div>
 
       {/* --- MOBILE BOTTOM NAV --- */}
       <nav className="md:hidden fixed bottom-0 left-0 w-full z-[70] pb-safe pointer-events-none">
-        <div className="px-5 pb-6 pt-2 pointer-events-auto">
-          {/* Pill Container */}
-          <div className="bg-white rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-gray-100 flex justify-between items-center h-[72px] px-2 relative">
-            
-            {/* Nav Group Left */}
+        <div className="px-4 pb-4 pt-2 pointer-events-auto">
+          <div className="bg-white/95 dark:bg-[#11151E]/95 backdrop-blur-xl rounded-3xl shadow-[0_12px_36px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.55)] border border-slate-200/80 dark:border-white/[0.08] flex justify-between items-center h-[66px] px-2 relative">
             <div className="flex flex-1 justify-evenly items-center pr-8">
-              <Link to="/expense/main" className={`flex flex-col items-center justify-center gap-1 min-w-[50px] h-12 transition-all ${currentPath.includes('main') ? 'text-[#845ef7]' : 'text-gray-400 hover:text-gray-600'}`}>
-                <span className={`material-symbols-outlined text-[24px] ${currentPath.includes('main') && 'font-filled'}`}>home</span>
-                <span className="text-[10px] font-medium leading-none">Home</span>
+              <Link
+                to="/expense/main"
+                className={`flex flex-col items-center justify-center gap-1 min-w-[52px] transition-colors ${
+                  currentPath.includes('main') ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'
+                }`}
+              >
+                <LuLayoutDashboard className="w-5 h-5" />
+                <span className="text-[10px] font-semibold">Home</span>
               </Link>
-              <Link to="/expense/reports" className={`flex flex-col items-center justify-center gap-1 min-w-[50px] h-12 transition-all ${currentPath.includes('reports') ? 'text-[#845ef7]' : 'text-gray-400 hover:text-gray-600'}`}>
-                <span className={`material-symbols-outlined text-[24px] ${currentPath.includes('reports') && 'font-filled'}`}>insert_chart</span>
-                <span className="text-[10px] font-medium leading-none">Report</span>
+              <Link
+                to="/expense/reports"
+                className={`flex flex-col items-center justify-center gap-1 min-w-[52px] transition-colors ${
+                  currentPath.includes('reports') ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'
+                }`}
+              >
+                <LuBarChart3 className="w-5 h-5" />
+                <span className="text-[10px] font-semibold">Analytics</span>
               </Link>
             </div>
 
-            {/* Center FAB */}
-            <div className="absolute left-1/2 -top-6 -translate-x-1/2">
-              <button onClick={() => setIsQuickAddOpen(true)} className="w-[60px] h-[60px] rounded-full bg-gradient-to-tr from-[#9775fa] to-[#845ef7] text-white flex items-center justify-center shadow-lg shadow-[#845ef7]/40 transform hover:scale-105 active:scale-95 transition-all">
-                  <span className="material-symbols-outlined text-[32px] font-light">add</span>
+            <div className="absolute left-1/2 -top-5 -translate-x-1/2">
+              <button
+                type="button"
+                onClick={() => setIsQuickAddOpen(true)}
+                className="w-[52px] h-[52px] rounded-full bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center shadow-[0_8px_24px_rgba(245,158,11,0.35)] active:scale-95 transition-transform"
+                aria-label="Add Expense"
+              >
+                <LuPlus className="w-6 h-6" />
               </button>
             </div>
 
-            {/* Nav Group Right */}
             <div className="flex flex-1 justify-evenly items-center pl-8">
-              <Link to="/expense/budgets" className={`flex flex-col items-center justify-center gap-1 min-w-[50px] h-12 transition-all ${currentPath.includes('budgets') ? 'text-[#845ef7]' : 'text-gray-400 hover:text-gray-600'}`}>
-                <span className={`material-symbols-outlined text-[24px] ${currentPath.includes('budgets') && 'font-filled'}`}>account_balance_wallet</span>
-                <span className="text-[10px] font-medium leading-none">Plan</span>
+              <Link
+                to="/expense/budgets"
+                className={`flex flex-col items-center justify-center gap-1 min-w-[52px] transition-colors ${
+                  currentPath.includes('budgets') ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'
+                }`}
+              >
+                <LuPieChart className="w-5 h-5" />
+                <span className="text-[10px] font-semibold">Budgets</span>
               </Link>
-              <Link to="/expense/transactions" className={`flex flex-col items-center justify-center gap-1 min-w-[50px] h-12 transition-all ${currentPath.includes('transactions') ? 'text-[#845ef7]' : 'text-gray-400 hover:text-gray-600'}`}>
-                <span className={`material-symbols-outlined text-[24px] ${currentPath.includes('transactions') && 'font-filled'}`}>receipt_long</span>
-                <span className="text-[10px] font-medium leading-none">Transactions</span>
+              <Link
+                to="/expense/transactions"
+                className={`flex flex-col items-center justify-center gap-1 min-w-[52px] transition-colors ${
+                  currentPath.includes('transactions') ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'
+                }`}
+              >
+                <LuArrowLeftRight className="w-5 h-5" />
+                <span className="text-[10px] font-semibold">Activity</span>
               </Link>
             </div>
-            
           </div>
         </div>
       </nav>
-      
+
       <QuickAddModal isOpen={isQuickAddOpen} onClose={() => setIsQuickAddOpen(false)} />
     </div>
   );
