@@ -14,7 +14,8 @@ import {
   LuShieldCheck,
   LuMenu,
   LuSun,
-  LuMoon
+  LuMoon,
+  LuSettings
 } from 'react-icons/lu';
 import QuickAddModal from '../components/Dashboard/QuickAddModal';
 import { useTheme } from '../contexts/ThemeContext';
@@ -24,7 +25,8 @@ const NAV_ITEMS = [
   { to: '/expense/transactions', match: 'transactions', label: 'Transactions', icon: LuArrowLeftRight },
   { to: '/expense/budgets', match: 'budgets', label: 'Budgets', icon: LuPieChart },
   { to: '/expense/reports', match: 'reports', label: 'Analytics', icon: LuBarChart3 },
-  { to: '/expense/savenote', match: 'savenote', label: 'Notes', icon: LuStickyNote }
+  { to: '/expense/savenote', match: 'savenote', label: 'Notes', icon: LuStickyNote },
+  { to: '/expense/settings', match: 'settings', label: 'Settings', icon: LuSettings }
 ];
 
 const DashboardLayout = ({ children, setIsAuthenticated }) => {
@@ -288,7 +290,7 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
               className="h-10 px-4 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 rounded-xl flex items-center gap-2 text-[13px] font-bold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
             >
               <LuPlus className="w-4 h-4" />
-              <span>Add Expense</span>
+              <span>Add Transaction</span>
             </button>
 
             <button
@@ -338,7 +340,7 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
                 type="button"
                 onClick={() => setIsQuickAddOpen(true)}
                 className="w-[52px] h-[52px] rounded-full bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center shadow-[0_8px_24px_rgba(245,158,11,0.35)] active:scale-95 transition-transform"
-                aria-label="Add Expense"
+                aria-label="Add Transaction"
               >
                 <LuPlus className="w-6 h-6" />
               </button>

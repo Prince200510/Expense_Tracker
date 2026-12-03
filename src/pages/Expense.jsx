@@ -7,6 +7,7 @@ import DashboardLayout from '../layouts/DashboardLayout';
 
 import Budgets from './Budgets';
 import Reports from './Reports';
+import Settings from './Settings';
 
 const Expense = ({ setIsAuthenticated }) => {
     return (
@@ -19,6 +20,7 @@ const Expense = ({ setIsAuthenticated }) => {
                 <Route path="reports" element={<Reports />} />
                 <Route path="download" element={<Download_Transaction />} />
                 <Route path="savenote" element={<Save_note />} />
+                <Route path="settings" element={<Settings />} />
             </Routes>
         </DashboardLayout>
     );

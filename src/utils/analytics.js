@@ -1,82 +1,121 @@
 export const calculateAnalytics = (transactions) => {
-    let totalInflow = 0;
-    let totalOutflow = 0;
+  let totalInflow = 0;
+  let totalOutflow = 0;
+  let totalTransfers = 0;
 
-    transactions.forEach(tx => {
-        const amount = parseFloat(tx.amount) || 0;
-        if (tx.type === 'credit') {
-            totalInflow += amount;
-        } else {
-            totalOutflow += amount;
-        }
-    });
+  (transactions || []).forEach((tx) => {
+    const amount = parseFloat(tx.amount) || 0;
+    if (tx.type === 'credit') {
+      totalInflow += amount;
+    } else if (tx.type === 'transfer') {
+      totalTransfers += amount;
+    } else {
+      totalOutflow += amount;
+    }
+  });
 
-    const netSurplus = totalInflow - totalOutflow;
-    const totalNetWorth = netSurplus;
-    const savingsVelocity = totalInflow > 0 ? ((netSurplus / totalInflow) * 100).toFixed(1) : 0;
+  const netSurplus = totalInflow - totalOutflow;
+  const totalNetWorth = netSurplus;
+  const savingsVelocity = totalInflow > 0 ? ((netSurplus / totalInflow) * 100).toFixed(1) : 0;
 
-    return {
-        totalInflow,
-        totalOutflow,
-        netSurplus,
-        totalNetWorth,
-        savingsVelocity
-    };
+  return {
+    totalInflow,
+    totalOutflow,
+    totalTransfers,
+    netSurplus,
+    totalNetWorth,
+    savingsVelocity
+  };
+};
+
+export const calculateAccountBalances = (transactions) => {
+  const balances = {};
+  (transactions || []).forEach((tx) => {
+    const amount = parseFloat(tx.amount) || 0;
+    if (tx.type === 'transfer') {
+      const fromId = tx.from_account_id || tx.bank_id || 'indian_bank';
+      const toId = tx.to_account_id || 'cash_wallet';
+      balances[fromId] = Number(((balances[fromId] || 0) - amount).toFixed(2));
+      balances[toId] = Number(((balances[toId] || 0) + amount).toFixed(2));
+    } else if (tx.type === 'credit') {
+      const accId = tx.bank_id || 'indian_bank';
+      balances[accId] = Number(((balances[accId] || 0) + amount).toFixed(2));
+    } else {
+      const accId = tx.bank_id || 'indian_bank';
+      balances[accId] = Number(((balances[accId] || 0) - amount).toFixed(2));
+    }
+  });
+  return balances;
 };
 
 export const parseTxDate = (dStr) => {
-    if(!dStr) return new Date();
-    const currentYear = new Date().getFullYear();
-    
-    if(dStr.includes('/')) {
-        const [d, m, y] = dStr.split('/');
-        return new Date(y || currentYear, m - 1, d);
-    }
-    if(dStr.includes('-')) {
-        const parts = dStr.split('-');
-        if(parts[0].length === 4) return new Date(dStr);
-        return new Date(parts[2] || currentYear, parts[1]-1, parts[0]);
-    }
-    
-    const parsed = new Date(dStr);
-    if (!isNaN(parsed) && !dStr.match(/\d{4}/)) {
-        parsed.setFullYear(currentYear);
-    }
-    return parsed;
+  if (!dStr) return new Date();
+  const currentYear = new Date().getFullYear();
+
+  if (dStr.includes('/')) {
+    const [d, m, y] = dStr.split('/');
+    return new Date(y || currentYear, m - 1, d);
+  }
+  if (dStr.includes('-')) {
+    const parts = dStr.split('-');
+    if (parts[0].length === 4) return new Date(dStr);
+    return new Date(parts[2] || currentYear, parts[1] - 1, parts[0]);
+  }
+
+  const parsed = new Date(dStr);
+  if (!isNaN(parsed) && !dStr.match(/\d{4}/)) {
+    parsed.setFullYear(currentYear);
+  }
+  return parsed;
+};
+
+export const toInputDateStr = (dStr) => {
+  const d = dStr ? parseTxDate(dStr) : new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
+
+export const fromInputDateStr = (isoStr) => {
+  if (!isoStr || !isoStr.includes('-')) {
+    return new Date().toLocaleDateString('en-GB');
+  }
+  const [yyyy, mm, dd] = isoStr.split('-');
+  return `${dd}/${mm}/${yyyy}`;
 };
 
 export const filterTransactionsByPeriod = (transactions, period) => {
-    const today = new Date();
-    today.setHours(23, 59, 59, 999);
-    let cutoff = new Date(today);
+  const today = new Date();
+  today.setHours(23, 59, 59, 999);
+  let cutoff = new Date(today);
 
-    switch (period) {
-        case '7D':
-            cutoff.setDate(today.getDate() - 7);
-            break;
-        case '30D':
-            cutoff.setDate(today.getDate() - 30);
-            break;
-        case '3M':
-            cutoff.setMonth(today.getMonth() - 3);
-            break;
-        case '6M':
-            cutoff.setMonth(today.getMonth() - 6);
-            break;
-        case '1Y':
-            cutoff.setFullYear(today.getFullYear() - 1);
-            break;
-        case 'YTD':
-            cutoff = new Date(today.getFullYear(), 0, 1);
-            break;
-        default:
-            cutoff.setMonth(today.getMonth() - 6); // default 6M
-    }
+  switch (period) {
+    case '7D':
+      cutoff.setDate(today.getDate() - 7);
+      break;
+    case '30D':
+      cutoff.setDate(today.getDate() - 30);
+      break;
+    case '3M':
+      cutoff.setMonth(today.getMonth() - 3);
+      break;
+    case '6M':
+      cutoff.setMonth(today.getMonth() - 6);
+      break;
+    case '1Y':
+      cutoff.setFullYear(today.getFullYear() - 1);
+      break;
+    case 'YTD':
+      cutoff = new Date(today.getFullYear(), 0, 1);
+      break;
+    default:
+      cutoff.setMonth(today.getMonth() - 6);
+  }
 
-    return transactions.filter(tx => {
-        if (!tx.date) return false;
-        const txDate = parseTxDate(tx.date);
-        return txDate >= cutoff && txDate <= today;
-    });
+  return transactions.filter((tx) => {
+    if (!tx.date) return false;
+    const txDate = parseTxDate(tx.date);
+    return txDate >= cutoff && txDate <= today;
+  });
 };
-

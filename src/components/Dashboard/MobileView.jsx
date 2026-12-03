@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import {
   LuCrown,
   LuPencil,
-  LuRotateCcw,
   LuArrowDownLeft,
   LuArrowUpRight,
+  LuArrowLeftRight,
   LuChevronRight,
   LuSlidersHorizontal,
   LuShoppingBag,
@@ -15,8 +15,8 @@ import {
   LuCalendar,
   LuReceipt
 } from 'react-icons/lu';
-import { calculateAnalytics, parseTxDate } from '../../utils/analytics';
-import { getBankById } from '../../utils/banks';
+import { calculateAnalytics, calculateAccountBalances, parseTxDate } from '../../utils/analytics';
+import { BANKS, getBankById } from '../../utils/banks';
 import { useTheme } from '../../contexts/ThemeContext';
 
 const MobileView = ({
@@ -43,6 +43,8 @@ const MobileView = ({
   const activeDate = selectedDate || today;
 
   const allTimeAnalytics = calculateAnalytics(allTransactions || []);
+  const accountBalances = calculateAccountBalances(allTransactions || []);
+  const activeAccounts = BANKS.filter((b) => typeof accountBalances[b.id] === 'number' && accountBalances[b.id] !== 0);
   const currentMonthTransactions = (allTransactions || []).filter((tx) => {
     if (!tx.date) return false;
     const txDate = parseTxDate(tx.date);
@@ -68,11 +70,14 @@ const MobileView = ({
   const transactionsWithBalance = (transactions || []).map((tx) => {
     const balanceAtTime = runningBalance;
     const isIncome = tx.type === 'credit';
+    const isTransfer = tx.type === 'transfer';
     const amount = Number(tx.amount || 0);
-    if (isIncome) {
-      runningBalance -= amount;
-    } else {
-      runningBalance += amount;
+    if (!isTransfer) {
+      if (isIncome) {
+        runningBalance -= amount;
+      } else {
+        runningBalance += amount;
+      }
     }
     return { ...tx, balanceAtTime };
   });
@@ -153,15 +158,9 @@ const MobileView = ({
               type="button"
               onClick={openBalanceModal}
               className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-200 flex items-center justify-center"
+              title="Edit Total Balance"
             >
               <LuPencil className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onResetBalance && onResetBalance()}
-              className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08] text-rose-500 dark:text-rose-400 flex items-center justify-center"
-            >
-              <LuRotateCcw className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -170,6 +169,29 @@ const MobileView = ({
           ₹{balance}
         </div>
       </div>
+
+      {/* Active Accounts Strip */}
+      {activeAccounts.length > 0 && (
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+          {activeAccounts.map((acc) => {
+            const bal = accountBalances[acc.id] || 0;
+            return (
+              <div
+                key={acc.id}
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white dark:bg-[#11151E] border border-slate-200/80 dark:border-white/[0.07] shrink-0"
+              >
+                <span className="w-5 h-5 rounded-full bg-white overflow-hidden shrink-0">
+                  <img src={acc.icon} alt={acc.shortName} className="w-full h-full object-cover" />
+                </span>
+                <span className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">{acc.shortName}</span>
+                <span className={`text-[12.5px] font-bold font-tabular ${bal >= 0 ? 'text-slate-900 dark:text-white' : 'text-rose-600 dark:text-rose-400'}`}>
+                  ₹{bal.toLocaleString('en-IN')}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Income / Expenses */}
       <div className="grid grid-cols-2 gap-3">
@@ -233,7 +255,10 @@ const MobileView = ({
           {transactionsWithBalance.length > 0 ? (
             transactionsWithBalance.slice(0, 6).map((tx) => {
               const isIncome = tx.type === 'credit';
+              const isTransfer = tx.type === 'transfer';
               const bank = getBankById(tx.bank_id);
+              const fromBank = isTransfer ? getBankById(tx.from_account_id || tx.bank_id) : null;
+              const toBank = isTransfer ? getBankById(tx.to_account_id) : null;
               return (
                 <div
                   key={tx.id}
@@ -244,31 +269,41 @@ const MobileView = ({
                       className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
                         isIncome
                           ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-200/70 dark:border-emerald-500/20'
+                          : isTransfer
+                          ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-200/70 dark:border-sky-500/20'
                           : 'bg-slate-100 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 border-slate-200/70 dark:border-white/[0.08]'
                       }`}
                     >
-                      {isIncome ? <LuWallet className="w-[17px] h-[17px]" /> : <LuShoppingBag className="w-[17px] h-[17px]" />}
+                      {isIncome ? <LuWallet className="w-[17px] h-[17px]" /> : isTransfer ? <LuArrowLeftRight className="w-[17px] h-[17px]" /> : <LuShoppingBag className="w-[17px] h-[17px]" />}
                     </div>
                     <div className="min-w-0">
                       <div className="text-slate-900 dark:text-white font-semibold text-[14px] truncate">
                         {tx.purpose || tx.description || 'Transaction'}
                       </div>
                       <div className="flex items-center gap-1.5 text-slate-400 dark:text-slate-500 text-[12px] truncate mt-0.5">
-                        {bank && (
-                          <span className="w-4 h-4 rounded-full bg-white border border-slate-200/70 dark:border-white/10 flex items-center justify-center shrink-0 overflow-hidden">
-                            <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-cover" />
+                        {isTransfer ? (
+                          <span className="truncate text-sky-600 dark:text-sky-400">
+                            {fromBank?.shortName || 'From'} → {toBank?.shortName || 'To'} • {tx.date}
                           </span>
+                        ) : (
+                          <>
+                            {bank && (
+                              <span className="w-4 h-4 rounded-full bg-white border border-slate-200/70 dark:border-white/10 flex items-center justify-center shrink-0 overflow-hidden">
+                                <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-cover" />
+                              </span>
+                            )}
+                            <span className="truncate">
+                              {bank ? `${bank.shortName} • ` : ''}{tx.payment_method || 'Transfer'} • {tx.date}
+                            </span>
+                          </>
                         )}
-                        <span className="truncate">
-                          {bank ? `${bank.shortName} • ` : ''}{tx.payment_method || 'Transfer'} • {tx.date}
-                        </span>
                       </div>
                     </div>
                   </div>
 
                   <div className="text-right shrink-0 ml-2">
-                    <div className={`font-bold text-[14px] font-tabular ${isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                      {isIncome ? '+' : '-'}₹{Number(tx.amount || 0).toLocaleString('en-IN')}
+                    <div className={`font-bold text-[14px] font-tabular ${isIncome ? 'text-emerald-600 dark:text-emerald-400' : isTransfer ? 'text-sky-600 dark:text-sky-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                      {isIncome ? '+' : isTransfer ? '' : '-'}₹{Number(tx.amount || 0).toLocaleString('en-IN')}
                     </div>
                     <div className="text-[11px] text-slate-400 dark:text-slate-500 font-tabular">
                       Bal ₹{Number(tx.balanceAtTime || 0).toLocaleString('en-IN')}
@@ -319,16 +354,6 @@ const MobileView = ({
               </div>
               <div className="flex items-center justify-between gap-2 pt-1">
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setIsBalanceModalOpen(false);
-                      if (onResetBalance) await onResetBalance();
-                    }}
-                    className="px-3 h-9 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[12px] font-semibold"
-                  >
-                    Reset All
-                  </button>
                   {balanceOffset !== 0 && (
                     <button
                       type="button"

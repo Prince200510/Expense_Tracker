@@ -10,6 +10,7 @@ import Swal from 'sweetalert2';
 const Dashboard = () => {
     const [allTransactions, setAllTransactions] = useState([]);
     const [timeFilter, setTimeFilter] = useState('6M');
+    const [hasAutoPickedFilter, setHasAutoPickedFilter] = useState(false);
     const [selectedDate, setSelectedDate] = useState(new Date());
     const [isLoaded, setIsLoaded] = useState(false);
     const [balanceOffset, setBalanceOffset] = useState(0);
@@ -36,6 +37,24 @@ const Dashboard = () => {
                 const cleanList = expenseList.filter(tx => tx.purpose !== 'Auto System Saved');
                 setAllTransactions(cleanList.reverse());
                 setIsLoaded(true);
+
+                // If account only has 1 active month of data, default Overview trend to 30D (that active month)
+                setHasAutoPickedFilter((alreadySet) => {
+                    if (!alreadySet && cleanList.length > 0) {
+                        const uniqueMonths = new Set(
+                            cleanList
+                                .filter((tx) => tx.date)
+                                .map((tx) => {
+                                    const d = parseTxDate(tx.date);
+                                    return `${d.getFullYear()}-${d.getMonth()}`;
+                                })
+                        );
+                        if (uniqueMonths.size <= 1) {
+                            setTimeFilter('30D');
+                        }
+                    }
+                    return true;
+                });
 
 
             } else {

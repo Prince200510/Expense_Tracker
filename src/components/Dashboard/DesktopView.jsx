@@ -4,11 +4,11 @@ import {
   LuCrown,
   LuWallet,
   LuPencil,
-  LuRotateCcw,
   LuTrendingUp,
   LuTrendingDown,
   LuArrowDownLeft,
   LuArrowUpRight,
+  LuArrowLeftRight,
   LuArrowRight,
   LuDownload,
   LuCalendar,
@@ -23,8 +23,8 @@ import {
   LuReceipt,
   LuSparkles
 } from 'react-icons/lu';
-import { calculateAnalytics, parseTxDate } from '../../utils/analytics';
-import { getBankById } from '../../utils/banks';
+import { calculateAnalytics, calculateAccountBalances, parseTxDate } from '../../utils/analytics';
+import { BANKS, getBankById } from '../../utils/banks';
 import { useTheme } from '../../contexts/ThemeContext';
 
 const CATEGORY_COLORS = ['#f59e0b', '#10b981', '#6366f1', '#f43f5e', '#38bdf8', '#a855f7'];
@@ -66,6 +66,8 @@ const DesktopView = ({
   const activeDate = selectedDate || today;
 
   const allTimeAnalytics = calculateAnalytics(allTransactions || []);
+  const accountBalances = calculateAccountBalances(allTransactions || []);
+  const activeAccounts = BANKS.filter((b) => typeof accountBalances[b.id] === 'number' && accountBalances[b.id] !== 0);
   const rawBalance = allTimeAnalytics?.totalNetWorth || 0;
   const effectiveBalance = Number((rawBalance + (balanceOffset || 0)).toFixed(2));
   const displayBalance = effectiveBalance === 0 ? 0 : effectiveBalance;
@@ -276,14 +278,6 @@ const DesktopView = ({
               >
                 <LuPencil className="w-3.5 h-3.5" />
               </button>
-              <button
-                type="button"
-                onClick={() => onResetBalance && onResetBalance()}
-                className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-rose-50 dark:bg-white/[0.05] dark:hover:bg-rose-500/20 border border-slate-200/80 dark:border-white/[0.07] hover:border-rose-300 dark:hover:border-rose-500/30 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer"
-                title="Reset All Transactions & Balance to ₹0"
-              >
-                <LuRotateCcw className="w-3.5 h-3.5" />
-              </button>
             </div>
           </div>
 
@@ -404,10 +398,35 @@ const DesktopView = ({
 
           <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-white/[0.06] text-[11.5px]">
             <span className="text-slate-400 dark:text-slate-500">Cap ₹{activeBudgetCap.toLocaleString('en-IN')} ({spentPercent}%)</span>
-            <span className="font-semibold text-amber-600 dark:text-amber-400 font-tabular">₹{safeDailyLimit}/day</span>
+            <span className="font-semibold text-amber-600 dark:text-amber-400 font-tabular" title="Daily budget remaining">₹{safeDailyLimit}/day left</span>
           </div>
         </div>
       </div>
+
+      {/* ACCOUNT & WALLET BALANCES STRIP */}
+      {activeAccounts.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {activeAccounts.map((acc) => {
+            const bal = accountBalances[acc.id] || 0;
+            return (
+              <div
+                key={acc.id}
+                className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-white dark:bg-[#11151E] border border-slate-200/80 dark:border-white/[0.07] shadow-sm dark:shadow-none"
+              >
+                <span className="w-6 h-6 rounded-full bg-white border border-slate-200/80 dark:border-white/10 overflow-hidden shrink-0">
+                  <img src={acc.icon} alt={acc.shortName} className="w-full h-full object-cover" />
+                </span>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-[12px] font-semibold text-slate-600 dark:text-slate-300">{acc.shortName}</span>
+                  <span className={`text-[13px] font-bold font-tabular ${bal >= 0 ? 'text-slate-900 dark:text-white' : 'text-rose-600 dark:text-rose-400'}`}>
+                    ₹{bal.toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* ROW 2: ANALYTICS BENTO */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -602,8 +621,11 @@ const DesktopView = ({
           <div className="divide-y divide-slate-100 dark:divide-white/[0.05]">
             {transactions.slice(0, 6).map((tx) => {
               const isCredit = tx.type === 'credit';
-              const Icon = getCategoryIcon(tx.category || tx.purpose);
+              const isTransfer = tx.type === 'transfer';
+              const Icon = isTransfer ? LuArrowLeftRight : getCategoryIcon(tx.category || tx.purpose);
               const bank = getBankById(tx.bank_id);
+              const fromBank = isTransfer ? getBankById(tx.from_account_id || tx.bank_id) : null;
+              const toBank = isTransfer ? getBankById(tx.to_account_id) : null;
               return (
                 <div
                   key={tx.id}
@@ -614,6 +636,8 @@ const DesktopView = ({
                       className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
                         isCredit
                           ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-200/70 dark:border-emerald-500/20'
+                          : isTransfer
+                          ? 'bg-sky-50 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-200/70 dark:border-sky-500/20'
                           : 'bg-slate-100 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 border-slate-200/70 dark:border-white/[0.08]'
                       }`}
                     >
@@ -631,21 +655,34 @@ const DesktopView = ({
                   </div>
 
                   <div className="flex items-center gap-4 shrink-0">
-                    <span className="hidden sm:inline-flex px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300 text-[11px] font-medium">
-                      {tx.category || 'General'}
+                    <span className={`hidden sm:inline-flex px-2.5 py-1 rounded-lg text-[11px] font-medium ${isTransfer ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400' : 'bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300'}`}>
+                      {isTransfer ? 'Transfer' : (tx.category || 'General')}
                     </span>
-                    <span className="hidden md:inline-flex items-center gap-2 text-[12px] text-slate-500 dark:text-slate-400 min-w-[130px] justify-end">
-                      {bank && (
-                        <span className="w-6 h-6 rounded-full bg-white border border-slate-200/80 dark:border-white/10 flex items-center justify-center shrink-0 overflow-hidden shadow-sm">
-                          <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-cover" />
+                    <span className="hidden md:inline-flex items-center gap-2 text-[12px] text-slate-500 dark:text-slate-400 min-w-[140px] justify-end">
+                      {isTransfer ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          {fromBank && (
+                            <span className="w-5 h-5 rounded-full bg-white border border-slate-200/80 overflow-hidden shrink-0">
+                              <img src={fromBank.icon} alt={fromBank.shortName} className="w-full h-full object-cover" />
+                            </span>
+                          )}
+                          <span className="truncate">{fromBank?.shortName || 'From'} → {toBank?.shortName || 'To'}</span>
                         </span>
+                      ) : (
+                        <>
+                          {bank && (
+                            <span className="w-6 h-6 rounded-full bg-white border border-slate-200/80 dark:border-white/10 flex items-center justify-center shrink-0 overflow-hidden shadow-sm">
+                              <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-cover" />
+                            </span>
+                          )}
+                          <span className="truncate">
+                            {bank ? `${bank.shortName} • ${tx.payment_method || 'Transfer'}` : (tx.payment_method || 'Bank')}
+                          </span>
+                        </>
                       )}
-                      <span className="truncate">
-                        {bank ? `${bank.shortName} • ${tx.payment_method || 'Transfer'}` : (tx.payment_method || 'Bank')}
-                      </span>
                     </span>
-                    <div className={`text-[14px] font-bold font-tabular text-right min-w-[92px] ${isCredit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                      {isCredit ? '+' : '-'}₹{Number(tx.amount || 0).toLocaleString('en-IN')}
+                    <div className={`text-[14px] font-bold font-tabular text-right min-w-[92px] ${isCredit ? 'text-emerald-600 dark:text-emerald-400' : isTransfer ? 'text-sky-600 dark:text-sky-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                      {isCredit ? '+' : isTransfer ? '' : '-'}₹{Number(tx.amount || 0).toLocaleString('en-IN')}
                     </div>
                   </div>
                 </div>
@@ -708,17 +745,6 @@ const DesktopView = ({
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setIsBalanceModalOpen(false);
-                      if (onResetBalance) await onResetBalance();
-                    }}
-                    className="h-10 px-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 border border-rose-200 dark:border-rose-500/25 text-rose-600 dark:text-rose-400 text-[12.5px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <LuRotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset All</span>
-                  </button>
                   {balanceOffset !== 0 && (
                     <button
                       type="button"

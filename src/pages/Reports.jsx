@@ -17,7 +17,8 @@ import {
   LuFlame,
   LuGauge,
   LuStore,
-  LuCalendarDays
+  LuCalendarDays,
+  LuX
 } from 'react-icons/lu';
 
 const CARD_SURFACE =
@@ -77,6 +78,8 @@ const Reports = () => {
   const [hoveredDayCell, setHoveredDayCell] = useState(null);
   const [showInflow, setShowInflow] = useState(true);
   const [showOutflow, setShowOutflow] = useState(true);
+  const [channelFilter, setChannelFilter] = useState('debit'); // 'debit' | 'credit' | 'all'
+  const [drilldown, setDrilldown] = useState(null); // { title, subtitle, items }
 
   useEffect(() => {
     const expenseDataRef = ref(database, 'expense_data_history/');
@@ -148,12 +151,12 @@ const Reports = () => {
         });
       }
       filteredTx.forEach((tx) => {
-        if (!tx.date) return;
+        if (!tx.date || tx.type === 'transfer') return;
         const d = parseTxDate(tx.date);
         const b = buckets.find((x) => d >= x.start && d <= x.end);
         if (b) {
           if (tx.type === 'credit') b.inflow += Number(tx.amount || 0);
-          else b.outflow += Number(tx.amount || 0);
+          else if (tx.type === 'debit') b.outflow += Number(tx.amount || 0);
         }
       });
     } else {
@@ -169,12 +172,12 @@ const Reports = () => {
         });
       }
       filteredTx.forEach((tx) => {
-        if (!tx.date) return;
+        if (!tx.date || tx.type === 'transfer') return;
         const d = parseTxDate(tx.date);
         const b = buckets.find((x) => x.year === d.getFullYear() && x.month === d.getMonth());
         if (b) {
           if (tx.type === 'credit') b.inflow += Number(tx.amount || 0);
-          else b.outflow += Number(tx.amount || 0);
+          else if (tx.type === 'debit') b.outflow += Number(tx.amount || 0);
         }
       });
     }
@@ -281,9 +284,14 @@ const Reports = () => {
   const maxWeekday = Math.max(...weekdayTotals, 100);
   const peakDayIdx = weekdayTotals.indexOf(Math.max(...weekdayTotals));
 
-  // Payment Method Breakdown
+  // Payment Method Breakdown (with Spending / Income / All toggle)
+  const channelTx = filteredTx.filter((tx) => {
+    if (channelFilter === 'debit') return tx.type === 'debit';
+    if (channelFilter === 'credit') return tx.type === 'credit';
+    return true;
+  });
   const paymentMap = {};
-  filteredTx.forEach((tx) => {
+  channelTx.forEach((tx) => {
     const method = tx.payment_method || 'Other';
     if (!paymentMap[method]) paymentMap[method] = { amount: 0, count: 0 };
     paymentMap[method].amount += Number(tx.amount || 0);
@@ -437,45 +445,75 @@ const Reports = () => {
         </div>
       </div>
 
-      {/* KPI STRIP WITH MINI SPARKLINES */}
+      {/* KPI STRIP WITH MINI SPARKLINES (Click any card to inspect transactions) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        <div className={`${CARD_SURFACE} p-5 flex items-center justify-between gap-3`}>
+        <button
+          type="button"
+          onClick={() =>
+            setDrilldown({
+              title: `Total Inflow (${range})`,
+              subtitle: `All credit transactions in ${range}`,
+              items: filteredTx.filter((t) => t.type === 'credit')
+            })
+          }
+          className={`${CARD_SURFACE} p-5 flex items-center justify-between gap-3 text-left hover:border-emerald-400/50 cursor-pointer`}
+        >
           <div>
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
               <LuArrowDownLeft className="w-3.5 h-3.5 text-emerald-500" />
-              Total Inflow
+              Total Inflow ({range})
             </span>
             <div className="text-[24px] font-bold text-slate-900 dark:text-white font-tabular mt-1.5">
               ₹{totalInflow.toLocaleString('en-IN')}
             </div>
             <span className="text-[11.5px] text-emerald-600 dark:text-emerald-400 font-medium">
-              {filteredTx.filter((t) => t.type === 'credit').length} receipts
+              {filteredTx.filter((t) => t.type === 'credit').length} receipts · click to inspect
             </span>
           </div>
           <MiniSparkline values={timeSeries.map((b) => b.inflow)} color="#10b981" />
-        </div>
+        </button>
 
-        <div className={`${CARD_SURFACE} p-5 flex items-center justify-between gap-3`}>
+        <button
+          type="button"
+          onClick={() =>
+            setDrilldown({
+              title: `Total Outflow (${range})`,
+              subtitle: `All expense transactions in ${range} (transfers excluded)`,
+              items: debitTx
+            })
+          }
+          className={`${CARD_SURFACE} p-5 flex items-center justify-between gap-3 text-left hover:border-amber-400/50 cursor-pointer`}
+        >
           <div>
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
               <LuArrowUpRight className="w-3.5 h-3.5 text-amber-500" />
-              Total Outflow
+              Total Outflow ({range})
             </span>
             <div className="text-[24px] font-bold text-slate-900 dark:text-white font-tabular mt-1.5">
               ₹{totalOutflow.toLocaleString('en-IN')}
             </div>
             <span className="text-[11.5px] text-amber-600 dark:text-amber-400 font-medium">
-              {burnRate}% of inflow
+              {burnRate}% of inflow · click to inspect
             </span>
           </div>
           <MiniSparkline values={timeSeries.map((b) => b.outflow)} color="#f59e0b" />
-        </div>
+        </button>
 
-        <div className={`${CARD_SURFACE} p-5 flex items-center justify-between gap-3`}>
+        <button
+          type="button"
+          onClick={() =>
+            setDrilldown({
+              title: `Net Savings (${range})`,
+              subtitle: `All income & expense entries in ${range}`,
+              items: filteredTx.filter((t) => t.type !== 'transfer')
+            })
+          }
+          className={`${CARD_SURFACE} p-5 flex items-center justify-between gap-3 text-left hover:border-indigo-400/50 cursor-pointer`}
+        >
           <div>
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
               <LuTrendingUp className="w-3.5 h-3.5 text-indigo-500" />
-              Net Savings
+              Net Savings ({range})
             </span>
             <div className={`text-[24px] font-bold font-tabular mt-1.5 ${netSavings >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
               {netSavings >= 0 ? '+' : '-'}₹{Math.abs(netSavings).toLocaleString('en-IN')}
@@ -483,19 +521,19 @@ const Reports = () => {
             <span className="text-[11.5px] text-slate-500">{savingsRate}% retention</span>
           </div>
           <MiniSparkline values={timeSeries.map((b) => Math.max(b.cumulative, 0))} color="#6366f1" />
-        </div>
+        </button>
 
         <div className={`${CARD_SURFACE} p-5 flex items-center justify-between gap-3`}>
           <div>
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
               <LuActivity className="w-3.5 h-3.5 text-rose-500" />
-              Daily Avg Spend
+              Daily Avg ({range})
             </span>
             <div className="text-[24px] font-bold text-slate-900 dark:text-white font-tabular mt-1.5">
               ₹{avgDailySpend.toLocaleString('en-IN')}
             </div>
             <span className="text-[11.5px] text-slate-500 font-tabular">
-              Max single: ₹{largestExpense.toLocaleString('en-IN')}
+              {daysSpan}d span · max ₹{largestExpense.toLocaleString('en-IN')}
             </span>
           </div>
           <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 flex items-center justify-center shrink-0">
@@ -841,6 +879,13 @@ const Reports = () => {
                       key={cat}
                       onMouseEnter={() => setHoveredCat(cat)}
                       onMouseLeave={() => setHoveredCat(null)}
+                      onClick={() =>
+                        setDrilldown({
+                          title: `${cat} (${range})`,
+                          subtitle: `Expense transactions in ${cat}`,
+                          items: debitTx.filter((t) => (t.category || 'General') === cat)
+                        })
+                      }
                       className="space-y-1 cursor-pointer"
                     >
                       <div className="flex items-center justify-between text-[12.5px]">
@@ -882,7 +927,17 @@ const Reports = () => {
               {topMerchants.map(([name, info], idx) => {
                 const barPct = (info.amount / maxMerchantAmt) * 100;
                 return (
-                  <div key={name} className="space-y-1.5">
+                  <div
+                    key={name}
+                    onClick={() =>
+                      setDrilldown({
+                        title: `${name} (${range})`,
+                        subtitle: `${info.count} expense ${info.count === 1 ? 'entry' : 'entries'}`,
+                        items: debitTx.filter((t) => (t.purpose || 'General').trim() === name)
+                      })
+                    }
+                    className="space-y-1.5 cursor-pointer group"
+                  >
                     <div className="flex items-center justify-between text-[13px]">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="w-5 h-5 rounded-md bg-slate-100 dark:bg-white/[0.06] text-[10.5px] font-bold text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0">
@@ -953,22 +1008,54 @@ const Reports = () => {
             </div>
           </div>
 
-          {/* Payment Channels */}
+          {/* Payment Channels with Spending / Income / All filter */}
           <div className={`${CARD_SURFACE} p-5 flex-1 flex flex-col justify-between`}>
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-[14.5px] font-bold text-slate-900 dark:text-white">Payment Channels</h2>
-              <LuCreditCard className="w-4 h-4 text-slate-400" />
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 className="text-[14.5px] font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <LuCreditCard className="w-4 h-4 text-slate-400" />
+                <span>Payment Channels</span>
+              </h2>
+              <div className="inline-flex items-center bg-slate-100 dark:bg-[#090B10] p-0.5 rounded-lg border border-slate-200/70 dark:border-white/[0.06] text-[10.5px]">
+                {[
+                  { id: 'debit', label: 'Spending' },
+                  { id: 'credit', label: 'Income' },
+                  { id: 'all', label: 'All' }
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setChannelFilter(opt.id)}
+                    className={`px-2 py-0.5 rounded-md font-semibold cursor-pointer transition-colors ${
+                      channelFilter === opt.id
+                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {paymentList.length > 0 ? (
               <div className="space-y-2.5">
-                {paymentList.slice(0, 3).map(([method, info], idx) => {
+                {paymentList.slice(0, 4).map(([method, info], idx) => {
                   const pct = totalVolume > 0 ? (info.amount / totalVolume) * 100 : 0;
                   return (
-                    <div key={method} className="space-y-1">
+                    <div
+                      key={method}
+                      onClick={() =>
+                        setDrilldown({
+                          title: `${method} (${channelFilter === 'debit' ? 'Spending' : channelFilter === 'credit' ? 'Income' : 'All'} · ${range})`,
+                          subtitle: `${info.count} transactions`,
+                          items: channelTx.filter((t) => (t.payment_method || 'Other') === method)
+                        })
+                      }
+                      className="space-y-1 cursor-pointer hover:opacity-90"
+                    >
                       <div className="flex items-center justify-between text-[12px]">
                         <span className="font-semibold text-slate-700 dark:text-slate-200">{method}</span>
-                        <span className="font-tabular text-slate-500">{pct.toFixed(0)}%</span>
+                        <span className="font-tabular text-slate-500">₹{info.amount.toLocaleString('en-IN')} ({pct.toFixed(0)}%)</span>
                       </div>
                       <div className="w-full h-1.5 bg-slate-100 dark:bg-white/[0.06] rounded-full overflow-hidden">
                         <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: PALETTE[idx % PALETTE.length] }} />
@@ -978,11 +1065,64 @@ const Reports = () => {
                 })}
               </div>
             ) : (
-              <p className="text-[12px] text-slate-500 py-3">No channels recorded yet.</p>
+              <p className="text-[12px] text-slate-500 py-3">No channels for this filter.</p>
             )}
           </div>
         </div>
       </div>
+
+      {/* DRILL-DOWN TRANSACTIONS MODAL */}
+      {drilldown && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setDrilldown(null)}
+        >
+          <div
+            className="bg-white dark:bg-[#11151E] w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 dark:border-white/[0.1] overflow-hidden max-h-[82vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-white/[0.07] flex items-center justify-between">
+              <div>
+                <h3 className="text-[15.5px] font-bold text-slate-900 dark:text-white">{drilldown.title}</h3>
+                <p className="text-[12px] text-slate-500">{drilldown.subtitle} · {drilldown.items.length} entries</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrilldown(null)}
+                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/[0.06] flex items-center justify-center text-slate-500 cursor-pointer"
+              >
+                <LuX className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto divide-y divide-slate-100 dark:divide-white/[0.05]">
+              {drilldown.items.length === 0 ? (
+                <p className="py-10 text-center text-[13px] text-slate-500">No matching transactions.</p>
+              ) : (
+                drilldown.items.map((tx) => {
+                  const isCr = tx.type === 'credit';
+                  const isTr = tx.type === 'transfer';
+                  return (
+                    <div key={tx.id} className="py-3 px-2 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[13.5px] font-semibold text-slate-900 dark:text-white truncate">
+                          {tx.purpose || 'Transaction'}
+                        </div>
+                        <div className="text-[11.5px] text-slate-400">
+                          {tx.date} • {tx.category || 'General'} • {tx.payment_method || 'Bank'}
+                        </div>
+                      </div>
+                      <div className={`text-[13.5px] font-bold font-tabular shrink-0 ${isCr ? 'text-emerald-600 dark:text-emerald-400' : isTr ? 'text-sky-600 dark:text-sky-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                        {isCr ? '+' : isTr ? '' : '-'}₹{Number(tx.amount || 0).toLocaleString('en-IN')}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

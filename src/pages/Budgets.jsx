@@ -132,9 +132,10 @@ const Budgets = () => {
   const consumedPercent = consumedPercentNum.toFixed(1);
 
   const dailyBurnRate = daysPassed > 0 ? spent / daysPassed : 0;
-  const safeBurnRate = computedDaysRemaining > 0 ? Math.max(remaining, 0) / computedDaysRemaining : Math.max(remaining, 0);
+  const dailyBudgetRemaining = computedDaysRemaining > 0 ? Math.max(remaining, 0) / computedDaysRemaining : Math.max(remaining, 0);
   const projectedMonthEnd = spent + dailyBurnRate * computedDaysRemaining;
   const projectedBuffer = pool - projectedMonthEnd;
+  const isEarlyEstimate = daysPassed < 7;
 
   const categorySpending = {};
   currentMonthTransactions
@@ -148,24 +149,38 @@ const Budgets = () => {
   const envelopeCards = allCategories
     .map((cat) => {
       const spentCat = categorySpending[cat] || 0;
-      const allocated = Number(budgetAllocations[cat]) || 0;
-      const remainingCat = allocated - spentCat;
-      const percentNum = allocated > 0 ? (spentCat / allocated) * 100 : spentCat > 0 ? 100 : 0;
-      const isOverBudget = allocated > 0 ? spentCat > allocated : false;
+      const rawLimit = budgetAllocations[cat];
+      const hasLimit = rawLimit !== undefined && rawLimit !== null && rawLimit !== '';
+      const allocated = hasLimit ? Number(rawLimit) : null;
+      const remainingCat = hasLimit ? allocated - spentCat : null;
+      const isOverBudget = hasLimit ? spentCat > allocated : false;
+      const percentNum = hasLimit
+        ? allocated > 0
+          ? (spentCat / allocated) * 100
+          : spentCat > 0
+          ? 100
+          : 0
+        : 0;
 
-      let statusText = 'Healthy';
-      let statusTone = 'emerald';
-      if (isOverBudget) {
-        statusText = 'Over Limit';
-        statusTone = 'rose';
-      } else if (percentNum > 80) {
-        statusText = 'Near Limit';
-        statusTone = 'amber';
+      let statusText = 'No limit set';
+      let statusTone = 'neutral';
+      if (hasLimit) {
+        if (isOverBudget) {
+          statusText = 'Over Limit';
+          statusTone = 'rose';
+        } else if (percentNum > 80) {
+          statusText = 'Near Limit';
+          statusTone = 'amber';
+        } else {
+          statusText = 'Healthy';
+          statusTone = 'emerald';
+        }
       }
 
       return {
         category: cat,
         spent: spentCat,
+        hasLimit,
         allocated,
         remaining: remainingCat,
         percentNum,
@@ -386,23 +401,25 @@ const Budgets = () => {
             ₹{remaining.toLocaleString('en-IN')}
           </div>
           <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-white/[0.06] text-[12px]">
-            <span className="text-slate-500">Safe daily limit</span>
-            <span className="font-semibold text-amber-600 dark:text-amber-400 font-tabular">₹{Math.round(safeBurnRate).toLocaleString('en-IN')}/day</span>
+            <span className="text-slate-500">Daily budget remaining</span>
+            <span className="font-semibold text-amber-600 dark:text-amber-400 font-tabular">₹{Math.round(dailyBudgetRemaining).toLocaleString('en-IN')}/day</span>
           </div>
         </div>
 
         <div className={`${CARD_SURFACE} p-5 flex flex-col justify-between min-h-[148px]`}>
-          <div className="flex items-center justify-between">
-            <span className="text-[11.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Projected Spend</span>
-            <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold font-tabular ${projectedBuffer >= 0 ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400'}`}>
-              {projectedBuffer >= 0 ? 'On Track' : 'Over Pace'}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {isEarlyEstimate ? 'Early Estimate' : 'Projected Spend'}
+            </span>
+            <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold font-tabular ${isEarlyEstimate ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400' : projectedBuffer >= 0 ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400'}`}>
+              {isEarlyEstimate ? `Based on ${daysPassed}d` : projectedBuffer >= 0 ? 'On Track' : 'Over Pace'}
             </span>
           </div>
           <div className="text-[28px] font-bold text-slate-900 dark:text-white font-tabular my-2">
             ₹{Math.round(projectedMonthEnd).toLocaleString('en-IN')}
           </div>
           <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-white/[0.06] text-[12px]">
-            <span className="text-slate-500">Avg burn</span>
+            <span className="text-slate-500">Daily avg ({currentMonthStr})</span>
             <span className="font-semibold text-slate-800 dark:text-slate-200 font-tabular">₹{Math.round(dailyBurnRate).toLocaleString('en-IN')}/day</span>
           </div>
         </div>
@@ -461,10 +478,13 @@ const Budgets = () => {
                       ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400'
                       : env.statusTone === 'amber'
                       ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                      : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                      : env.statusTone === 'emerald'
+                      ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                      : 'bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400'
                   }`}
                 >
-                  {env.statusTone === 'rose' ? <LuAlertTriangle className="w-3 h-3" /> : <LuCheckCircle2 className="w-3 h-3" />}
+                  {env.statusTone === 'rose' && <LuAlertTriangle className="w-3 h-3" />}
+                  {env.statusTone === 'emerald' && <LuCheckCircle2 className="w-3 h-3" />}
                   <span>{env.statusText}</span>
                 </span>
               </div>
@@ -476,27 +496,43 @@ const Budgets = () => {
                     <span className={`text-[22px] font-bold ${env.isOverBudget ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'}`}>
                       ₹{env.spent.toLocaleString('en-IN')}
                     </span>
-                    <span className="text-[13px] text-slate-400 dark:text-slate-500">/ ₹{env.allocated.toLocaleString('en-IN')}</span>
+                    {env.hasLimit && (
+                      <span className="text-[13px] text-slate-400 dark:text-slate-500">/ ₹{env.allocated.toLocaleString('en-IN')}</span>
+                    )}
                   </div>
                 </div>
 
-                <div className="text-right">
-                  <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-400 dark:text-slate-500">
-                    {env.isOverBudget ? 'Over' : 'Left'}
-                  </span>
-                  <div className={`text-[15px] font-bold font-tabular mt-0.5 ${env.isOverBudget ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                    {env.isOverBudget ? '-' : ''}₹{Math.abs(env.remaining).toLocaleString('en-IN')}
+                {env.hasLimit ? (
+                  <div className="text-right">
+                    <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-400 dark:text-slate-500">
+                      {env.isOverBudget ? 'Over by' : 'Left'}
+                    </span>
+                    <div className={`text-[15px] font-bold font-tabular mt-0.5 ${env.isOverBudget ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                      ₹{Math.abs(env.remaining).toLocaleString('en-IN')}
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsBudgetModalOpen(true)}
+                    className="h-8 px-3 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[12px] font-semibold cursor-pointer transition-colors"
+                  >
+                    Set limit
+                  </button>
+                )}
               </div>
 
               <div className="w-full h-1.5 bg-slate-100 dark:bg-white/[0.07] rounded-full overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    env.isOverBudget ? 'bg-rose-500' : env.percentNum > 80 ? 'bg-amber-400' : 'bg-emerald-500'
-                  }`}
-                  style={{ width: `${Math.min(env.percentNum, 100)}%` }}
-                />
+                {env.hasLimit ? (
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      env.isOverBudget ? 'bg-rose-500' : env.percentNum > 80 ? 'bg-amber-400' : 'bg-emerald-500'
+                    }`}
+                    style={{ width: `${Math.min(env.percentNum, 100)}%` }}
+                  />
+                ) : (
+                  <div className="h-full w-full bg-slate-200/70 dark:bg-white/[0.06]" />
+                )}
               </div>
             </div>
           ))}
