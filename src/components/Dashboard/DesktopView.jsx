@@ -10,20 +10,25 @@ import {
   LuX,
   LuReceipt,
   LuChevronDown,
+  LuChevronLeft,
+  LuChevronRight,
   LuTag,
   LuCheck,
   LuArrowLeftRight,
-  LuExternalLink
+  LuExternalLink,
+  LuLandmark
 } from 'react-icons/lu';
 import {
   calculateAnalytics,
   calculateAccountBalances,
+  matchesBankAccount,
   parseTxDate,
   groupTransactionsByDate
 } from '../../utils/analytics';
 import { BANKS, getBankById } from '../../utils/banks';
 import { useTheme } from '../../contexts/ThemeContext';
 import ComboboxField from '../ui/ComboboxField';
+import AccountBalancesModal from './AccountBalancesModal';
 
 const QUICK_CATEGORIES = [
   'General', 'Food & Dining', 'Groceries', 'Transport', 'Fuel / Petrol',
@@ -47,16 +52,19 @@ const DesktopView = ({
   setTimeFilter,
   selectedDate,
   setSelectedDate,
+  selectedBank = 'ALL',
+  setSelectedBank,
   balanceOffset = 0,
+  accountOffsets = {},
   budgetCap = 3000,
-  onUpdateBalance,
+  onUpdateAccountBalances,
   onSyncBalance,
   onUpdateBudgetCap,
-  onRecategorize
+  onRecategorize,
+  onOpenTransfer
 }) => {
   const { theme } = useTheme();
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
-  const [balanceInput, setBalanceInput] = useState('');
   const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
   const [budgetInput, setBudgetInput] = useState('');
 
@@ -69,15 +77,47 @@ const DesktopView = ({
   const activeDate = selectedDate || today;
 
   const allTimeAnalytics = useMemo(() => calculateAnalytics(allTransactions || []), [allTransactions]);
-  const accountBalances = useMemo(() => calculateAccountBalances(allTransactions || []), [allTransactions]);
-  const activeAccounts = useMemo(
-    () => BANKS.filter((b) => typeof accountBalances[b.id] === 'number' && accountBalances[b.id] !== 0),
-    [accountBalances]
+  const rawAccountBalances = useMemo(() => calculateAccountBalances(allTransactions || []), [allTransactions]);
+  const accountBalances = useMemo(
+    () => calculateAccountBalances(allTransactions || [], accountOffsets),
+    [allTransactions, accountOffsets]
   );
 
+  const switcherBanks = useMemo(
+    () =>
+      BANKS.filter(
+        (b) =>
+          b.kind === 'bank' ||
+          (typeof accountBalances[b.id] === 'number' && accountBalances[b.id] !== 0) ||
+          selectedBank === b.id
+      ),
+    [accountBalances, selectedBank]
+  );
+
+  const accountOffsetsSum = useMemo(
+    () => Object.values(accountOffsets || {}).reduce((sum, v) => sum + (Number(v) || 0), 0),
+    [accountOffsets]
+  );
+  const hasCustomOffsets =
+    (balanceOffset || 0) !== 0 ||
+    Object.values(accountOffsets || {}).some((v) => Number(v) !== 0);
+
   const rawBalance = allTimeAnalytics?.totalNetWorth || 0;
-  const effectiveBalance = Number((rawBalance + (balanceOffset || 0)).toFixed(2));
-  const displayBalance = effectiveBalance === 0 ? 0 : effectiveBalance;
+  const combinedBalance = Number((rawBalance + accountOffsetsSum + (balanceOffset || 0)).toFixed(2));
+  const selectedBankObj = selectedBank !== 'ALL' ? getBankById(selectedBank) : null;
+  const displayBalance = selectedBankObj
+    ? Number((accountBalances[selectedBankObj.id] || 0).toFixed(2))
+    : combinedBalance === 0
+    ? 0
+    : combinedBalance;
+
+  const handleCycleBank = (direction) => {
+    if (!setSelectedBank) return;
+    const order = ['ALL', ...switcherBanks.map((b) => b.id)];
+    const idx = order.indexOf(selectedBank);
+    const nextIdx = (idx + direction + order.length) % order.length;
+    setSelectedBank(order[nextIdx]);
+  };
 
   const currentMonthTransactions = useMemo(
     () =>
@@ -89,19 +129,30 @@ const DesktopView = ({
     [allTransactions, activeDate]
   );
 
-  const currentMonthAnalytics = useMemo(
+  const bankScopedMonthTransactions = useMemo(
+    () => currentMonthTransactions.filter((tx) => matchesBankAccount(tx, selectedBank)),
+    [currentMonthTransactions, selectedBank]
+  );
+
+  const allMonthAnalytics = useMemo(
     () => calculateAnalytics(currentMonthTransactions),
     [currentMonthTransactions]
   );
-  const inflowNum = currentMonthAnalytics?.totalInflow || 0;
-  const outflowNum = currentMonthAnalytics?.totalOutflow || 0;
-  const receiptsCount = currentMonthTransactions.filter((t) => t.type === 'credit').length;
-  const expensesCount = currentMonthTransactions.filter((t) => t.type === 'debit').length;
+  const scopedMonthAnalytics = useMemo(
+    () => calculateAnalytics(bankScopedMonthTransactions),
+    [bankScopedMonthTransactions]
+  );
+
+  const allMonthOutflow = allMonthAnalytics?.totalOutflow || 0;
+  const inflowNum = scopedMonthAnalytics?.totalInflow || 0;
+  const outflowNum = scopedMonthAnalytics?.totalOutflow || 0;
+  const receiptsCount = bankScopedMonthTransactions.filter((t) => t.type === 'credit').length;
+  const expensesCount = bankScopedMonthTransactions.filter((t) => t.type === 'debit').length;
 
   const activeBudgetCap = Number(budgetCap) || 0;
-  const remainingBudget = activeBudgetCap - outflowNum;
+  const remainingBudget = activeBudgetCap - allMonthOutflow;
   const isOverBudget = activeBudgetCap > 0 && remainingBudget < 0;
-  const spentPercentRaw = activeBudgetCap > 0 ? (outflowNum / activeBudgetCap) * 100 : 0;
+  const spentPercentRaw = activeBudgetCap > 0 ? (allMonthOutflow / activeBudgetCap) * 100 : 0;
   const spentPercent = spentPercentRaw.toFixed(1);
   const spentBarWidth = Math.min(Math.max(spentPercentRaw, 0), 100);
 
@@ -112,7 +163,7 @@ const DesktopView = ({
   const daysLeft = isCurrentMonth ? Math.max(daysInMonth - today.getDate(), 1) : 0;
   const dailyBudgetRemaining =
     activeBudgetCap > 0 && daysLeft > 0 ? Math.max(Math.round(remainingBudget / daysLeft), 0) : 0;
-  const dailySpendPace = Math.round(outflowNum / daysElapsed);
+  const dailySpendPace = Math.round(allMonthOutflow / daysElapsed);
 
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const fullMonthNames = [
@@ -122,23 +173,23 @@ const DesktopView = ({
   const activeMonthLabel = `${fullMonthNames[activeDate.getMonth()]} ${activeDate.getFullYear()}`;
   const activeMonthShort = `${monthNames[activeDate.getMonth()]} ${activeDate.getFullYear()}`;
 
-  // Recent Activity: show latest 7 across allTransactions (newest first) grouped by readable date
+  // Recent Activity: show latest 7 matching selectedBank (newest first) grouped by readable date
   const recentGroups = useMemo(() => {
-    const latest = (allTransactions || []).slice(0, 7);
-    return groupTransactionsByDate(latest);
-  }, [allTransactions]);
+    const filtered = (allTransactions || []).filter((tx) => matchesBankAccount(tx, selectedBank));
+    return groupTransactionsByDate(filtered.slice(0, 7));
+  }, [allTransactions, selectedBank]);
 
-  // Top spending categories in active month (excludes transfers)
+  // Top spending categories in active month (excludes transfers, scoped to selectedBank)
   const sortedCategories = useMemo(() => {
     const map = {};
-    currentMonthTransactions.forEach((tx) => {
+    bankScopedMonthTransactions.forEach((tx) => {
       if (tx.type === 'debit') {
         const cat = tx.category || 'General';
         map[cat] = (map[cat] || 0) + (parseFloat(tx.amount) || 0);
       }
     });
     return Object.entries(map).sort((a, b) => b[1] - a[1]);
-  }, [currentMonthTransactions]);
+  }, [bankScopedMonthTransactions]);
 
   // Compact Cash Flow Trend Buckets
   const chartBuckets = useMemo(() => {
@@ -195,6 +246,7 @@ const DesktopView = ({
 
     (transactions || []).forEach((tx) => {
       if (!tx.date || tx.type === 'transfer') return;
+      if (!matchesBankAccount(tx, selectedBank)) return;
       const txDate = parseTxDate(tx.date);
       let bucket = null;
       if (['1Y', '6M', 'YTD'].includes(timeFilter)) {
@@ -211,22 +263,14 @@ const DesktopView = ({
     });
 
     return buckets;
-  }, [transactions, timeFilter]);
+  }, [transactions, timeFilter, selectedBank]);
 
   const maxChartVal = Math.max(...chartBuckets.flatMap((b) => [b.inflow, b.outflow]), 1000);
   const gridMax = Math.ceil(maxChartVal / 1000) * 1000;
   const formatScale = (val) => (val >= 1000 ? `₹${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)}k` : `₹${val}`);
 
   const openBalanceModal = () => {
-    setBalanceInput(String(displayBalance));
     setIsBalanceModalOpen(true);
-  };
-
-  const handleBalanceSubmit = async (e) => {
-    e.preventDefault();
-    if (balanceInput === '' || Number.isNaN(Number(balanceInput))) return;
-    if (onUpdateBalance) await onUpdateBalance(Number(balanceInput));
-    setIsBalanceModalOpen(false);
   };
 
   const openBudgetModal = () => {
@@ -294,9 +338,20 @@ const DesktopView = ({
           {/* Primary 1: Spent this month */}
           <div className="flex flex-col justify-between">
             <div>
-              <span className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">
-                Spent this month
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+                  {selectedBankObj ? `Spent from ${selectedBankObj.shortName}` : 'Spent this month'}
+                </span>
+                {selectedBankObj && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedBank && setSelectedBank('ALL')}
+                    className="text-[11.5px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                  >
+                    Show all
+                  </button>
+                )}
+              </div>
               <div className="mt-1 flex items-baseline gap-2.5">
                 <span className="text-[34px] font-bold text-slate-900 dark:text-white tracking-tight font-tabular leading-none">
                   ₹{outflowNum.toLocaleString('en-IN')}
@@ -307,7 +362,9 @@ const DesktopView = ({
               </div>
             </div>
             <p className="mt-2.5 text-[12.5px] text-slate-500 dark:text-slate-400">
-              Excludes internal transfers between your own accounts.
+              {selectedBankObj
+                ? `All banks total in ${activeMonthShort}: ₹${allMonthOutflow.toLocaleString('en-IN')} · Excludes transfers.`
+                : 'Excludes internal transfers between your own accounts.'}
             </p>
           </div>
 
@@ -366,12 +423,12 @@ const DesktopView = ({
           </div>
         </div>
 
-        {/* Supporting Row: Income this month + Account balance (smaller supporting figures) */}
+        {/* Supporting Row: Income this month + Account balance (with Swap & Edit) */}
         <div className="pt-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
           <div className="flex items-baseline justify-between md:justify-start md:gap-4">
             <div>
               <span className="text-[12.5px] font-medium text-slate-500 dark:text-slate-300 block">
-                Income this month
+                {selectedBankObj ? `Income to ${selectedBankObj.shortName}` : 'Income this month'}
               </span>
               <span className="text-[12px] text-slate-500 dark:text-slate-400">
                 {receiptsCount} {receiptsCount === 1 ? 'credit' : 'credits'} in {activeMonthShort}
@@ -382,25 +439,29 @@ const DesktopView = ({
             </span>
           </div>
 
-          <div className="flex items-center justify-between md:border-l md:border-slate-100 md:dark:border-white/[0.07] md:pl-6 gap-4">
-            <div className="flex items-baseline gap-4 min-w-0">
+          <div className="flex items-center justify-between md:border-l md:border-slate-100 md:dark:border-white/[0.07] md:pl-6 gap-3">
+            <div className="flex items-baseline gap-3.5 min-w-0">
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-[12.5px] font-medium text-slate-500 dark:text-slate-300">
-                    Account balance
+                    {selectedBankObj ? `${selectedBankObj.shortName} balance` : 'Account balance'}
                   </span>
                   <button
                     type="button"
                     onClick={openBalanceModal}
-                    className={`inline-flex items-center gap-1 text-[12px] font-medium text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 rounded px-1 cursor-pointer ${FOCUS_RING}`}
-                    title="Adjust account balance"
+                    className={`inline-flex items-center gap-1 text-[12px] font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-500 dark:hover:text-amber-300 rounded px-1 cursor-pointer ${FOCUS_RING}`}
+                    title="Edit individual bank balances"
                   >
                     <LuPencil className="w-3 h-3" />
                     <span>Edit</span>
                   </button>
                 </div>
                 <span className="text-[12px] text-slate-500 dark:text-slate-400">
-                  {balanceOffset !== 0 ? 'Adjusted net across accounts' : 'All-time net across accounts'}
+                  {selectedBankObj
+                    ? `All accounts total: ₹${combinedBalance.toLocaleString('en-IN')}`
+                    : hasCustomOffsets
+                    ? 'Adjusted net across accounts'
+                    : 'All-time net across accounts'}
                 </span>
               </div>
               <span className="text-[19px] font-bold text-slate-900 dark:text-white font-tabular shrink-0">
@@ -408,22 +469,89 @@ const DesktopView = ({
               </span>
             </div>
 
-            {activeAccounts.length > 0 && (
-              <div className="hidden xl:flex items-center gap-3 overflow-x-auto">
-                {activeAccounts.slice(0, 3).map((acc) => (
-                  <div key={acc.id} className="inline-flex items-center gap-1.5 text-[12px] text-slate-600 dark:text-slate-300 shrink-0">
-                    <span className="w-4 h-4 rounded-full bg-white overflow-hidden border border-slate-200 dark:border-white/10 shrink-0">
-                      <img src={acc.icon} alt={acc.shortName} className="w-full h-full object-cover" />
-                    </span>
-                    <span>{acc.shortName}</span>
-                    <span className="font-semibold font-tabular text-slate-900 dark:text-white">
-                      ₹{(accountBalances[acc.id] || 0).toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                ))}
+            {/* Quick Swap Account Arrows + Transfer Shortcut */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="inline-flex items-center bg-slate-100 dark:bg-[#0B0E15] rounded-lg border border-slate-200/80 dark:border-white/[0.08] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleCycleBank(-1)}
+                  className="w-7 h-7 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/[0.08] cursor-pointer transition-colors"
+                  title="Previous account"
+                  aria-label="Previous bank account"
+                >
+                  <LuChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCycleBank(1)}
+                  className="w-7 h-7 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/[0.08] cursor-pointer transition-colors"
+                  title="Swap to next account"
+                  aria-label="Next bank account"
+                >
+                  <LuChevronRight className="w-3.5 h-3.5" />
+                </button>
               </div>
-            )}
+              {onOpenTransfer && (
+                <button
+                  type="button"
+                  onClick={onOpenTransfer}
+                  className={`h-8 px-2.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/15 border border-sky-500/25 text-sky-600 dark:text-sky-400 text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${FOCUS_RING}`}
+                  title="Transfer money between your accounts"
+                >
+                  <LuArrowLeftRight className="w-3.5 h-3.5" />
+                  <span>Transfer</span>
+                </button>
+              )}
+            </div>
           </div>
+        </div>
+
+        {/* Multi-Bank Switcher Strip */}
+        <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-white/[0.07] flex items-center gap-2 overflow-x-auto pb-0.5">
+          <button
+            type="button"
+            onClick={() => setSelectedBank && setSelectedBank('ALL')}
+            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-[12.5px] border transition-all cursor-pointer shrink-0 ${
+              selectedBank === 'ALL'
+                ? 'bg-amber-500/15 border-amber-500/50 dark:border-amber-400/50 text-slate-900 dark:text-white font-semibold shadow-sm dark:shadow-none'
+                : 'bg-slate-50 dark:bg-[#0B0E15] border-slate-200/80 dark:border-white/[0.07] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.15]'
+            }`}
+          >
+            <LuLandmark className={`w-3.5 h-3.5 ${selectedBank === 'ALL' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}`} />
+            <span>All Banks</span>
+            <span className="font-bold font-tabular text-slate-900 dark:text-white">
+              ₹{combinedBalance.toLocaleString('en-IN')}
+            </span>
+          </button>
+
+          {switcherBanks.map((acc) => {
+            const isSelected = selectedBank === acc.id;
+            const bal = Number((accountBalances[acc.id] || 0).toFixed(2));
+            return (
+              <button
+                key={acc.id}
+                type="button"
+                onClick={() => setSelectedBank && setSelectedBank(isSelected ? 'ALL' : acc.id)}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-[12.5px] border transition-all cursor-pointer shrink-0 ${
+                  isSelected
+                    ? 'bg-amber-500/15 border-amber-500/50 dark:border-amber-400/50 text-slate-900 dark:text-white font-semibold shadow-sm dark:shadow-none'
+                    : 'bg-slate-50 dark:bg-[#0B0E15] border-slate-200/80 dark:border-white/[0.07] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.15]'
+                }`}
+              >
+                <span className="w-4 h-4 rounded-full bg-white overflow-hidden border border-slate-200 dark:border-white/10 shrink-0">
+                  <img src={acc.icon} alt={acc.shortName} className="w-full h-full object-cover" />
+                </span>
+                <span>{acc.shortName}</span>
+                <span
+                  className={`font-bold font-tabular ${
+                    bal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
+                  }`}
+                >
+                  ₹{bal.toLocaleString('en-IN')}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -431,10 +559,36 @@ const DesktopView = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* LEFT (~2/3): RECENT ACTIVITY */}
         <section aria-label="Recent activity" className={`lg:col-span-8 ${SURFACE} p-5`}>
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <h2 className="text-[16px] font-bold text-slate-900 dark:text-white">
-              Recent activity
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div className="flex items-center gap-3 flex-wrap">
+              <h2 className="text-[16px] font-bold text-slate-900 dark:text-white">
+                Recent activity
+              </h2>
+              <div className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl bg-slate-50 dark:bg-[#0B0E15] border border-slate-200/90 dark:border-white/[0.1]">
+                {selectedBankObj ? (
+                  <span className="w-4 h-4 rounded-full bg-white overflow-hidden shrink-0 border border-slate-200 dark:border-white/10">
+                    <img src={selectedBankObj.icon} alt={selectedBankObj.shortName} className="w-full h-full object-cover" />
+                  </span>
+                ) : (
+                  <LuLandmark className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
+                )}
+                <select
+                  aria-label="Filter recent transactions by bank"
+                  value={selectedBank}
+                  onChange={(e) => setSelectedBank && setSelectedBank(e.target.value)}
+                  className="bg-transparent text-[12.5px] font-semibold text-slate-700 dark:text-slate-200 outline-none cursor-pointer pr-1"
+                >
+                  <option value="ALL" className="bg-white dark:bg-[#11151E]">
+                    All Banks (₹{combinedBalance.toLocaleString('en-IN')})
+                  </option>
+                  {BANKS.map((b) => (
+                    <option key={b.id} value={b.id} className="bg-white dark:bg-[#11151E]">
+                      {b.shortName} (₹{Number((accountBalances[b.id] || 0).toFixed(2)).toLocaleString('en-IN')})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
             <Link
               to="/expense/transactions"
               className={`text-[13px] font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-500 dark:hover:text-amber-300 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 transition-colors ${FOCUS_RING}`}
@@ -641,10 +795,25 @@ const DesktopView = ({
               <div className="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-white/[0.05] text-slate-400 flex items-center justify-center mb-2.5">
                 <LuReceipt className="w-5 h-5" />
               </div>
-              <p className="text-[14px] font-semibold text-slate-800 dark:text-slate-200">No payments recorded yet</p>
-              <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
-                Use “Add transaction” in the top bar to record your first entry.
+              <p className="text-[14px] font-semibold text-slate-800 dark:text-slate-200">
+                {selectedBankObj
+                  ? `No transactions for ${selectedBankObj.shortName} yet`
+                  : 'No payments recorded yet'}
               </p>
+              <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
+                {selectedBankObj
+                  ? 'Add a transaction for this bank or switch back to all accounts.'
+                  : 'Use “Add transaction” in the top bar to record your first entry.'}
+              </p>
+              {selectedBankObj && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedBank && setSelectedBank('ALL')}
+                  className="mt-3 h-8 px-3.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[12.5px] font-semibold hover:bg-amber-500/20 cursor-pointer transition-colors"
+                >
+                  Show all banks
+                </button>
+              )}
             </div>
           )}
         </section>
@@ -841,91 +1010,17 @@ const DesktopView = ({
         </div>
       </section>
 
-      {/* EDIT ACCOUNT BALANCE MODAL */}
-      {isBalanceModalOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm p-4"
-          onClick={() => setIsBalanceModalOpen(false)}
-        >
-          <div
-            className="bg-white dark:bg-[#11151E] w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200 dark:border-white/[0.1]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-6 py-5 border-b border-slate-100 dark:border-white/[0.07] flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/10 dark:bg-amber-400/15 border border-amber-500/25 dark:border-amber-400/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                  <LuWallet className="w-[18px] h-[18px]" />
-                </div>
-                <div>
-                  <h3 className="text-[16px] font-bold text-slate-900 dark:text-white">Edit Account Balance</h3>
-                  <p className="text-[12.5px] text-slate-500 dark:text-slate-400">Adjusts your starting balance offset</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsBalanceModalOpen(false)}
-                className={`w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-500 dark:text-slate-300 flex items-center justify-center cursor-pointer ${FOCUS_RING}`}
-              >
-                <LuX className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleBalanceSubmit} className="p-6 space-y-5">
-              <div>
-                <label className="text-[12px] font-semibold text-slate-600 dark:text-slate-300 block mb-2">
-                  Account balance (₹)
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  required
-                  autoFocus
-                  value={balanceInput}
-                  onChange={(e) => setBalanceInput(e.target.value)}
-                  className="w-full h-12 px-4 bg-slate-50 dark:bg-[#090B10] rounded-2xl border border-slate-200 dark:border-white/[0.1] text-slate-900 dark:text-white text-xl font-bold font-tabular focus:outline-none focus:border-amber-500 dark:focus:border-amber-400"
-                  placeholder="0"
-                />
-                <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-2">
-                  Calculated from transactions: ₹{Number(rawBalance.toFixed(2)).toLocaleString('en-IN')}
-                </p>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <div>
-                  {balanceOffset !== 0 && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (onSyncBalance) await onSyncBalance();
-                        setIsBalanceModalOpen(false);
-                      }}
-                      className={`h-10 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-700 dark:text-slate-200 text-[12.5px] font-semibold cursor-pointer ${FOCUS_RING}`}
-                    >
-                      Sync to transactions
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsBalanceModalOpen(false)}
-                    className={`h-10 px-4 rounded-xl text-[13px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer ${FOCUS_RING}`}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className={`h-10 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[13px] font-bold cursor-pointer ${FOCUS_RING}`}
-                  >
-                    Save
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* MANAGE INDIVIDUAL BANK BALANCES MODAL */}
+      <AccountBalancesModal
+        isOpen={isBalanceModalOpen}
+        onClose={() => setIsBalanceModalOpen(false)}
+        accountBalances={accountBalances}
+        rawAccountBalances={rawAccountBalances}
+        hasCustomOffsets={hasCustomOffsets}
+        focusBankId={selectedBank !== 'ALL' ? selectedBank : null}
+        onSave={onUpdateAccountBalances}
+        onSyncAll={onSyncBalance}
+      />
 
       {/* EDIT MONTHLY BUDGET CAP MODAL */}
       {isBudgetModalOpen && (

@@ -95,7 +95,7 @@ const Settings = () => {
       await Promise.all([
         remove(userDataRef('expense_data_history')),
         remove(userDataRef('budget_allocations')),
-        update(userDataRef('dashboard_settings'), { balanceOffset: 0 })
+        update(userDataRef('dashboard_settings'), { balanceOffset: 0, accountOffsets: {} })
       ]);
       Swal.fire({
         title: 'Data Reset Complete',

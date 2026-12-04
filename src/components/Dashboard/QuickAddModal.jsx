@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { push, update } from 'firebase/database';
+import { onValue, push, update } from 'firebase/database';
 import { userDataRef, userStorageKey } from '../../utils/userDb';
 import { BANKS, getBankById } from '../../utils/banks';
-import { toInputDateStr, fromInputDateStr } from '../../utils/analytics';
+import { calculateAccountBalances, toInputDateStr, fromInputDateStr } from '../../utils/analytics';
 import { useTheme } from '../../contexts/ThemeContext';
 import ComboboxField from '../ui/ComboboxField';
 import Swal from 'sweetalert2';
@@ -80,7 +80,7 @@ const loadCustomList = (key) => {
   }
 };
 
-const QuickAddModal = ({ isOpen, onClose, editTx, initialType }) => {
+const QuickAddModal = ({ isOpen, onClose, editTx, initialType, defaultBankId = 'indian_bank' }) => {
   const { theme } = useTheme();
   const [amount, setAmount] = useState('');
   const [purpose, setPurpose] = useState('');
@@ -88,11 +88,42 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType }) => {
   const [category, setCategory] = useState('General');
   const [description, setDescription] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('GPay');
-  const [bankId, setBankId] = useState('indian_bank');
-  const [fromAccountId, setFromAccountId] = useState('indian_bank');
-  const [toAccountId, setToAccountId] = useState('cash_wallet');
+  const [bankId, setBankId] = useState(defaultBankId || 'indian_bank');
+  const [fromAccountId, setFromAccountId] = useState(defaultBankId || 'indian_bank');
+  const [toAccountId, setToAccountId] = useState(defaultBankId === 'cash_wallet' ? 'indian_bank' : 'cash_wallet');
   const [dateInput, setDateInput] = useState(() => toInputDateStr());
   const [correctionReason, setCorrectionReason] = useState('');
+  const [liveTxList, setLiveTxList] = useState([]);
+  const [liveAccountOffsets, setLiveAccountOffsets] = useState({});
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const unsubTx = onValue(userDataRef('expense_data_history'), (snap) => {
+      if (snap.exists()) {
+        const data = snap.val();
+        setLiveTxList(Object.keys(data).map((k) => ({ id: k, ...data[k] })));
+      } else {
+        setLiveTxList([]);
+      }
+    });
+    const unsubSettings = onValue(userDataRef('dashboard_settings'), (snap) => {
+      if (snap.exists()) {
+        const s = snap.val();
+        setLiveAccountOffsets(s.accountOffsets && typeof s.accountOffsets === 'object' ? s.accountOffsets : {});
+      } else {
+        setLiveAccountOffsets({});
+      }
+    });
+    return () => {
+      unsubTx();
+      unsubSettings();
+    };
+  }, [isOpen]);
+
+  const liveAccountBalances = useMemo(
+    () => calculateAccountBalances(liveTxList, liveAccountOffsets),
+    [liveTxList, liveAccountOffsets]
+  );
 
   const [customCategories, setCustomCategories] = useState(() =>
     loadCustomList(userStorageKey('crownledger_custom_categories'))
@@ -143,19 +174,20 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType }) => {
       setDateInput(toInputDateStr(editTx.date));
       setCorrectionReason('');
     } else if (isOpen) {
+      const startBank = defaultBankId && defaultBankId !== 'ALL' ? defaultBankId : 'indian_bank';
       setAmount('');
       setPurpose('');
       setType(initialType || 'debit');
       setCategory('General');
       setDescription('');
       setPaymentMethod('GPay');
-      setBankId('indian_bank');
-      setFromAccountId('indian_bank');
-      setToAccountId('cash_wallet');
+      setBankId(startBank);
+      setFromAccountId(startBank);
+      setToAccountId(startBank === 'cash_wallet' ? 'indian_bank' : 'cash_wallet');
       setDateInput(toInputDateStr());
       setCorrectionReason('');
     }
-  }, [editTx, isOpen, initialType]);
+  }, [editTx, isOpen, initialType, defaultBankId]);
 
   if (!isOpen) return null;
 
@@ -386,7 +418,7 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType }) => {
                   >
                     {BANKS.map((b) => (
                       <option key={b.id} value={b.id} className="bg-white dark:bg-[#11151E]">
-                        {b.shortName}
+                        {b.shortName} (₹{Number((liveAccountBalances[b.id] || 0).toFixed(2)).toLocaleString('en-IN')})
                       </option>
                     ))}
                   </select>
@@ -416,7 +448,7 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType }) => {
                   >
                     {BANKS.map((b) => (
                       <option key={b.id} value={b.id} className="bg-white dark:bg-[#11151E]">
-                        {b.shortName}
+                        {b.shortName} (₹{Number((liveAccountBalances[b.id] || 0).toFixed(2)).toLocaleString('en-IN')})
                       </option>
                     ))}
                   </select>
@@ -425,18 +457,40 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType }) => {
             </div>
           ) : (
             <div>
-              <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 block mb-1.5">
-                Account / Wallet
-              </label>
+              <div className="flex items-center justify-between mb-1.5 gap-2">
+                <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400">
+                  Account / Wallet
+                </label>
+                {(() => {
+                  const selBank = getBankById(bankId);
+                  const currentBal = Number((liveAccountBalances[bankId] || 0).toFixed(2));
+                  const amtNum = Number(amount) || 0;
+                  const nextBal =
+                    amtNum > 0 && !editTx
+                      ? Number((type === 'credit' ? currentBal + amtNum : currentBal - amtNum).toFixed(2))
+                      : null;
+                  return (
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 font-tabular truncate">
+                      {selBank?.shortName}: ₹{currentBal.toLocaleString('en-IN')}
+                      {nextBal !== null && (
+                        <span className={type === 'credit' ? 'text-emerald-500 ml-1' : 'text-rose-400 ml-1'}>
+                          → ₹{nextBal.toLocaleString('en-IN')}
+                        </span>
+                      )}
+                    </span>
+                  );
+                })()}
+              </div>
               <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                 {BANKS.map((bank) => {
                   const isSelected = bankId === bank.id;
+                  const bal = Number((liveAccountBalances[bank.id] || 0).toFixed(2));
                   return (
                     <button
                       key={bank.id}
                       type="button"
                       onClick={() => setBankId(bank.id)}
-                      className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border transition-all cursor-pointer ${
+                      className={`flex flex-col items-center justify-center gap-0.5 py-2 px-1 rounded-xl border transition-all cursor-pointer ${
                         isSelected
                           ? 'bg-amber-500/10 border-amber-500 dark:border-amber-400 shadow-sm'
                           : 'bg-slate-50 dark:bg-[#090B10] border-slate-200 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.18]'
@@ -451,6 +505,9 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType }) => {
                         }`}
                       >
                         {bank.shortName}
+                      </span>
+                      <span className="text-[9.5px] font-bold font-tabular text-slate-500 dark:text-slate-400 truncate max-w-full">
+                        ₹{bal.toLocaleString('en-IN')}
                       </span>
                     </button>
                   );

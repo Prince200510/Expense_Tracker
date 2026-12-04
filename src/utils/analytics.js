@@ -28,7 +28,7 @@ export const calculateAnalytics = (transactions) => {
   };
 };
 
-export const calculateAccountBalances = (transactions) => {
+export const calculateAccountBalances = (transactions, accountOffsets = {}) => {
   const balances = {};
   (transactions || []).forEach((tx) => {
     const amount = parseFloat(tx.amount) || 0;
@@ -45,7 +45,27 @@ export const calculateAccountBalances = (transactions) => {
       balances[accId] = Number(((balances[accId] || 0) - amount).toFixed(2));
     }
   });
+
+  if (accountOffsets && typeof accountOffsets === 'object') {
+    Object.entries(accountOffsets).forEach(([accId, offsetVal]) => {
+      const numericOffset = Number(offsetVal) || 0;
+      if (numericOffset !== 0 || balances[accId] !== undefined) {
+        balances[accId] = Number(((balances[accId] || 0) + numericOffset).toFixed(2));
+      }
+    });
+  }
+
   return balances;
+};
+
+export const matchesBankAccount = (tx, bankId) => {
+  if (!bankId || bankId === 'ALL') return true;
+  if (tx.type === 'transfer') {
+    const fromId = tx.from_account_id || tx.bank_id || 'indian_bank';
+    const toId = tx.to_account_id || 'cash_wallet';
+    return fromId === bankId || toId === bankId;
+  }
+  return (tx.bank_id || 'indian_bank') === bankId;
 };
 
 export const parseTxDate = (dStr) => {

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { onValue, update } from 'firebase/database';
 import { userDataRef } from '../utils/userDb';
-import { parseTxDate } from '../utils/analytics';
+import { calculateAccountBalances, matchesBankAccount, parseTxDate } from '../utils/analytics';
 import { BANKS, getBankById } from '../utils/banks';
 import QuickAddModal from '../components/Dashboard/QuickAddModal';
 import ComboboxField from '../components/ui/ComboboxField';
@@ -25,7 +25,8 @@ import {
   LuTag,
   LuHistory,
   LuX,
-  LuCheck
+  LuCheck,
+  LuLandmark
 } from 'react-icons/lu';
 
 const CARD_SURFACE =
@@ -58,6 +59,8 @@ const QUICK_CATEGORIES = [
 
 const Transactions = () => {
   const [transactions, setTransactions] = useState([]);
+  const [accountOffsets, setAccountOffsets] = useState({});
+  const [balanceOffset, setBalanceOffset] = useState(0);
   const [isLoaded, setIsLoaded] = useState(false);
 
   // Modal states
@@ -110,8 +113,45 @@ const Transactions = () => {
       }
       setIsLoaded(true);
     });
-    return () => unsubscribe();
+
+    const settingsRef = userDataRef('dashboard_settings');
+    const unsubSettings = onValue(settingsRef, (snapshot) => {
+      if (snapshot.exists()) {
+        const s = snapshot.val();
+        setAccountOffsets(s.accountOffsets && typeof s.accountOffsets === 'object' ? s.accountOffsets : {});
+        setBalanceOffset(typeof s.balanceOffset === 'number' ? s.balanceOffset : 0);
+      } else {
+        setAccountOffsets({});
+        setBalanceOffset(0);
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      unsubSettings();
+    };
   }, []);
+
+  const accountBalances = useMemo(
+    () => calculateAccountBalances(transactions, accountOffsets),
+    [transactions, accountOffsets]
+  );
+
+  const combinedAccountBalance = useMemo(() => {
+    const sum = Object.values(accountBalances).reduce((acc, v) => acc + (Number(v) || 0), 0);
+    return Number((sum + (balanceOffset || 0)).toFixed(2));
+  }, [accountBalances, balanceOffset]);
+
+  const switcherBanks = useMemo(
+    () =>
+      BANKS.filter(
+        (b) =>
+          b.kind === 'bank' ||
+          (typeof accountBalances[b.id] === 'number' && accountBalances[b.id] !== 0) ||
+          selectedAccount === b.id
+      ),
+    [accountBalances, selectedAccount]
+  );
 
   const scopedTransactions = useMemo(() => {
     return transactions.filter((tx) => {
@@ -121,12 +161,8 @@ const Transactions = () => {
       if (selectedMonth !== 'ALL') {
         if (!tx.date || parseTxDate(tx.date).getMonth() !== Number(selectedMonth)) return false;
       }
-      if (selectedAccount !== 'ALL') {
-        const matchesAccount =
-          tx.bank_id === selectedAccount ||
-          tx.from_account_id === selectedAccount ||
-          tx.to_account_id === selectedAccount;
-        if (!matchesAccount) return false;
+      if (selectedAccount !== 'ALL' && !matchesBankAccount(tx, selectedAccount)) {
+        return false;
       }
       return true;
     });
@@ -332,6 +368,56 @@ const Transactions = () => {
         </div>
       </div>
 
+      {/* Bank Account Switcher Strip */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedAccount('ALL');
+            setCurrentPage(1);
+          }}
+          className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-[12.5px] border transition-all cursor-pointer shrink-0 ${
+            selectedAccount === 'ALL'
+              ? 'bg-amber-500/15 border-amber-500/50 dark:border-amber-400/50 text-slate-900 dark:text-white font-semibold'
+              : 'bg-white dark:bg-[#11151E] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.15]'
+          }`}
+        >
+          <LuLandmark className={`w-3.5 h-3.5 ${selectedAccount === 'ALL' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}`} />
+          <span>All Banks</span>
+          <span className="font-bold font-tabular text-slate-900 dark:text-white">
+            ₹{combinedAccountBalance.toLocaleString('en-IN')}
+          </span>
+        </button>
+
+        {switcherBanks.map((b) => {
+          const isSelected = selectedAccount === b.id;
+          const bal = Number((accountBalances[b.id] || 0).toFixed(2));
+          return (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => {
+                setSelectedAccount(isSelected ? 'ALL' : b.id);
+                setCurrentPage(1);
+              }}
+              className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-[12.5px] border transition-all cursor-pointer shrink-0 ${
+                isSelected
+                  ? 'bg-amber-500/15 border-amber-500/50 dark:border-amber-400/50 text-slate-900 dark:text-white font-semibold'
+                  : 'bg-white dark:bg-[#11151E] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.15]'
+              }`}
+            >
+              <span className="w-4 h-4 rounded-full bg-white overflow-hidden border border-slate-200 dark:border-white/10 shrink-0">
+                <img src={b.icon} alt={b.shortName} className="w-full h-full object-cover" />
+              </span>
+              <span>{b.shortName}</span>
+              <span className={`font-bold font-tabular ${bal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'}`}>
+                ₹{bal.toLocaleString('en-IN')}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Filter Bar */}
       <div className={`${CARD_SURFACE} p-4 space-y-3`}>
         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
@@ -390,9 +476,13 @@ const Transactions = () => {
               }}
               className="w-full bg-transparent text-[12.5px] font-medium text-slate-700 dark:text-slate-200 outline-none cursor-pointer"
             >
-              <option value="ALL" className="bg-white dark:bg-[#11151E]">All Accounts</option>
+              <option value="ALL" className="bg-white dark:bg-[#11151E]">
+                All Accounts (₹{combinedAccountBalance.toLocaleString('en-IN')})
+              </option>
               {BANKS.map((b) => (
-                <option key={b.id} value={b.id} className="bg-white dark:bg-[#11151E]">{b.shortName}</option>
+                <option key={b.id} value={b.id} className="bg-white dark:bg-[#11151E]">
+                  {b.shortName} (₹{Number((accountBalances[b.id] || 0).toFixed(2)).toLocaleString('en-IN')})
+                </option>
               ))}
             </select>
           </div>
@@ -759,6 +849,7 @@ const Transactions = () => {
         }}
         editTx={editTx}
         initialType={modalInitialType}
+        defaultBankId={selectedAccount !== 'ALL' ? selectedAccount : 'indian_bank'}
       />
     </div>
   );
