@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { onValue } from 'firebase/database';
 import { userDataRef } from '../utils/userDb';
-import { parseTxDate } from '../utils/analytics';
+import { matchesBankAccount, parseTxDate } from '../utils/analytics';
 import { useTheme } from '../contexts/ThemeContext';
+import { useBankFilter } from '../contexts/BankFilterContext';
 import {
   LuArrowDownLeft,
   LuArrowUpRight,
@@ -18,7 +19,8 @@ import {
   LuGauge,
   LuStore,
   LuCalendarDays,
-  LuX
+  LuX,
+  LuLandmark
 } from 'react-icons/lu';
 
 const CARD_SURFACE =
@@ -68,6 +70,14 @@ const MiniSparkline = ({ values, color }) => {
 
 const Reports = () => {
   const { theme } = useTheme();
+  const {
+    selectedBank,
+    setSelectedBank,
+    selectedBankObj,
+    accountBalances,
+    combinedBalance,
+    banks
+  } = useBankFilter();
   const [transactions, setTransactions] = useState([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [range, setRange] = useState('6M');
@@ -99,7 +109,7 @@ const Reports = () => {
     return () => unsubscribe();
   }, []);
 
-  const filteredTx = useMemo(() => {
+  const periodTx = useMemo(() => {
     if (range === 'ALL') return transactions;
     const today = new Date();
     today.setHours(23, 59, 59, 999);
@@ -115,6 +125,28 @@ const Reports = () => {
       return d >= cutoff && d <= today;
     });
   }, [transactions, range]);
+
+  const filteredTx = useMemo(() => {
+    if (selectedBank === 'ALL') return periodTx;
+    return periodTx.filter((tx) => matchesBankAccount(tx, selectedBank));
+  }, [periodTx, selectedBank]);
+
+  // Bank-wise breakdown across the active period (for interactive comparison strip)
+  const bankBreakdown = useMemo(() => {
+    return banks.map((bank) => {
+      const bTx = periodTx.filter((tx) => matchesBankAccount(tx, bank.id));
+      const inflow = bTx.filter((t) => t.type === 'credit').reduce((s, t) => s + Number(t.amount || 0), 0);
+      const outflow = bTx.filter((t) => t.type === 'debit').reduce((s, t) => s + Number(t.amount || 0), 0);
+      const bal = Number((accountBalances[bank.id] || 0).toFixed(2));
+      return {
+        ...bank,
+        inflow,
+        outflow,
+        count: bTx.length,
+        balance: bal
+      };
+    });
+  }, [banks, periodTx, accountBalances]);
 
   const totalInflow = filteredTx.filter((t) => t.type === 'credit').reduce((s, t) => s + Number(t.amount || 0), 0);
   const totalOutflow = filteredTx.filter((t) => t.type === 'debit').reduce((s, t) => s + Number(t.amount || 0), 0);
@@ -335,7 +367,8 @@ const Reports = () => {
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `CrownLedger_Analytics_${range}.csv`;
+    const bankSlug = selectedBankObj ? `${selectedBankObj.shortName.replace(/\s+/g, '_')}_` : '';
+    link.download = `CrownLedger_Analytics_${bankSlug}${range}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -397,9 +430,29 @@ const Reports = () => {
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-[24px] font-bold text-slate-900 dark:text-white tracking-tight">Analytics</h1>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-[24px] font-bold text-slate-900 dark:text-white tracking-tight">Analytics</h1>
+            {selectedBankObj && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[12px] font-semibold">
+                <span className="w-3.5 h-3.5 rounded-full bg-white overflow-hidden shrink-0">
+                  <img src={selectedBankObj.icon} alt={selectedBankObj.shortName} className="w-full h-full object-cover" />
+                </span>
+                <span>{selectedBankObj.shortName}</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBank('ALL')}
+                  className="hover:text-amber-900 dark:hover:text-white cursor-pointer"
+                  aria-label="Show all banks"
+                >
+                  <LuX className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+          </div>
           <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
-            Interactive cash flow splines, savings health gauge, spending heatmap, and merchant insights
+            {selectedBankObj
+              ? `Showing ${selectedBankObj.name} cash flow, categories, heatmap, and merchant insights (${range})`
+              : 'Interactive cash flow splines, savings health gauge, spending heatmap, and bank-wise insights'}
           </p>
         </div>
 
@@ -444,6 +497,64 @@ const Reports = () => {
           </button>
         </div>
       </div>
+
+      {/* BANK-WISE ANALYTICS COMPARISON STRIP */}
+      <section aria-label="Bank-wise analytics" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
+        <button
+          type="button"
+          onClick={() => setSelectedBank('ALL')}
+          className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+            selectedBank === 'ALL'
+              ? 'bg-amber-500/10 dark:bg-amber-400/10 border-amber-500 dark:border-amber-400 shadow-sm'
+              : 'bg-white dark:bg-[#11151E] border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/[0.16]'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1.5 mb-1.5">
+            <span className="w-6 h-6 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <LuLandmark className="w-3.5 h-3.5" />
+            </span>
+            <span className="text-[10.5px] font-semibold text-slate-400 font-tabular">{periodTx.length} txns</span>
+          </div>
+          <div className="text-[12.5px] font-bold text-slate-900 dark:text-white truncate">All Banks</div>
+          <div className="text-[12px] font-bold font-tabular text-slate-700 dark:text-slate-200 mt-0.5 truncate">
+            ₹{combinedBalance.toLocaleString('en-IN')}
+          </div>
+        </button>
+
+        {bankBreakdown.map((b) => {
+          const isSel = selectedBank === b.id;
+          return (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => setSelectedBank(isSel ? 'ALL' : b.id)}
+              className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                isSel
+                  ? 'bg-amber-500/10 dark:bg-amber-400/10 border-amber-500 dark:border-amber-400 shadow-sm'
+                  : 'bg-white dark:bg-[#11151E] border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/[0.16]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1.5 mb-1.5">
+                <span className="w-6 h-6 rounded-full bg-white border border-slate-200 dark:border-white/15 overflow-hidden shrink-0">
+                  <img src={b.icon} alt={b.shortName} className="w-full h-full object-cover" />
+                </span>
+                <span className="text-[10.5px] font-semibold text-slate-400 font-tabular">{b.count} txns</span>
+              </div>
+              <div className="text-[12.5px] font-bold text-slate-900 dark:text-white truncate">{b.shortName}</div>
+              <div className="flex items-center justify-between gap-1 mt-0.5 text-[11px] font-tabular">
+                <span className="font-bold text-slate-700 dark:text-slate-200 truncate">
+                  ₹{b.balance.toLocaleString('en-IN')}
+                </span>
+                {b.outflow > 0 && (
+                  <span className="text-rose-500 font-semibold truncate">
+                    -₹{b.outflow.toLocaleString('en-IN')}
+                  </span>
+                )}
+              </div>
+            </button>
+          );
+        })}
+      </section>
 
       {/* KPI STRIP WITH MINI SPARKLINES (Click any card to inspect transactions) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">

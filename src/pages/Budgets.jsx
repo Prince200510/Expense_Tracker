@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { onValue, set, update } from 'firebase/database';
 import { userDataRef } from '../utils/userDb';
-import { parseTxDate } from '../utils/analytics';
+import { matchesBankAccount, parseTxDate } from '../utils/analytics';
 import { useTheme } from '../contexts/ThemeContext';
+import { useBankFilter } from '../contexts/BankFilterContext';
 import Swal from 'sweetalert2';
 import {
   LuTarget,
@@ -17,7 +18,8 @@ import {
   LuTag,
   LuCalendar,
   LuPencil,
-  LuPieChart
+  LuPieChart,
+  LuLandmark
 } from 'react-icons/lu';
 
 const CARD_SURFACE =
@@ -27,6 +29,14 @@ const SEGMENT_COLORS = ['bg-amber-400', 'bg-emerald-400', 'bg-indigo-500', 'bg-r
 
 const Budgets = () => {
   const { theme } = useTheme();
+  const {
+    selectedBank,
+    setSelectedBank,
+    selectedBankObj,
+    accountBalances,
+    combinedBalance,
+    banks
+  } = useBankFilter();
   const [transactions, setTransactions] = useState([]);
   const [budgetAllocations, setBudgetAllocations] = useState({});
   const [monthlyBudgetCap, setMonthlyBudgetCap] = useState(3000);
@@ -108,7 +118,7 @@ const Budgets = () => {
     }
   }
 
-  const currentMonthTransactions = transactions.filter((tx) => {
+  const allBankMonthTransactions = transactions.filter((tx) => {
     if (!tx.date) return false;
     const txDate = parseTxDate(tx.date);
     if (dateFilterType === 'custom' && customStartDate && customEndDate) {
@@ -120,6 +130,25 @@ const Budgets = () => {
     }
     return txDate.getMonth() === currentMonthIndex && txDate.getFullYear() === currentYearStr;
   });
+
+  const currentMonthTransactions =
+    selectedBank === 'ALL'
+      ? allBankMonthTransactions
+      : allBankMonthTransactions.filter((tx) => matchesBankAccount(tx, selectedBank));
+
+  const bankSpendSummary = banks.map((bank) => {
+    const bankSpent = allBankMonthTransactions
+      .filter((t) => t.type === 'debit' && matchesBankAccount(t, bank.id))
+      .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+    return {
+      ...bank,
+      spent: bankSpent,
+      balance: Number((accountBalances[bank.id] || 0).toFixed(2))
+    };
+  });
+  const totalAllBanksMonthSpent = allBankMonthTransactions
+    .filter((t) => t.type === 'debit')
+    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
 
   const totalOutflow = currentMonthTransactions
     .filter((t) => t.type === 'debit')
@@ -231,7 +260,8 @@ const Budgets = () => {
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `CrownLedger_Budgets_${currentMonthStr}_${currentYearStr}.csv`;
+    const bankSlug = selectedBankObj ? `${selectedBankObj.shortName.replace(/\s+/g, '_')}_` : '';
+    link.download = `CrownLedger_Budgets_${bankSlug}${currentMonthStr}_${currentYearStr}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -277,14 +307,32 @@ const Budgets = () => {
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="text-[24px] font-bold text-slate-900 dark:text-white tracking-tight">Budgets</h1>
             <span className="px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-[11.5px] font-semibold font-tabular">
               {computedDaysRemaining}d remaining
             </span>
+            {selectedBankObj && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[12px] font-semibold">
+                <span className="w-3.5 h-3.5 rounded-full bg-white overflow-hidden shrink-0">
+                  <img src={selectedBankObj.icon} alt={selectedBankObj.shortName} className="w-full h-full object-cover" />
+                </span>
+                <span>{selectedBankObj.shortName}</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBank('ALL')}
+                  className="hover:text-amber-900 dark:hover:text-white cursor-pointer"
+                  aria-label="Show all banks"
+                >
+                  <LuX className="w-3 h-3" />
+                </button>
+              </span>
+            )}
           </div>
           <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
-            Track monthly spending caps and category allocations for {currentMonthStr} {currentYearStr}
+            {selectedBankObj
+              ? `Viewing ${selectedBankObj.name} budget spend for ${currentMonthStr} ${currentYearStr}`
+              : `Track monthly spending caps and bank-wise category allocations for ${currentMonthStr} ${currentYearStr}`}
           </p>
         </div>
 
@@ -340,6 +388,61 @@ const Budgets = () => {
           </button>
         </div>
       </div>
+
+      {/* Bank-Wise Monthly Spend Switcher */}
+      <section aria-label="Bank-wise budget spend" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
+        <button
+          type="button"
+          onClick={() => setSelectedBank('ALL')}
+          className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+            selectedBank === 'ALL'
+              ? 'bg-amber-500/10 dark:bg-amber-400/10 border-amber-500 dark:border-amber-400 shadow-sm'
+              : 'bg-white dark:bg-[#11151E] border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/[0.16]'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1.5 mb-1.5">
+            <span className="w-6 h-6 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <LuLandmark className="w-3.5 h-3.5" />
+            </span>
+            <span className="text-[10.5px] font-semibold text-slate-400 font-tabular">
+              Bal ₹{combinedBalance.toLocaleString('en-IN')}
+            </span>
+          </div>
+          <div className="text-[12.5px] font-bold text-slate-900 dark:text-white truncate">All Banks</div>
+          <div className="text-[11.5px] font-bold font-tabular text-rose-600 dark:text-rose-400 mt-0.5 truncate">
+            Spent ₹{totalAllBanksMonthSpent.toLocaleString('en-IN')}
+          </div>
+        </button>
+
+        {bankSpendSummary.map((b) => {
+          const isSel = selectedBank === b.id;
+          return (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => setSelectedBank(isSel ? 'ALL' : b.id)}
+              className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                isSel
+                  ? 'bg-amber-500/10 dark:bg-amber-400/10 border-amber-500 dark:border-amber-400 shadow-sm'
+                  : 'bg-white dark:bg-[#11151E] border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/[0.16]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1.5 mb-1.5">
+                <span className="w-6 h-6 rounded-full bg-white border border-slate-200 dark:border-white/15 overflow-hidden shrink-0">
+                  <img src={b.icon} alt={b.shortName} className="w-full h-full object-cover" />
+                </span>
+                <span className="text-[10.5px] font-semibold text-slate-400 font-tabular truncate">
+                  ₹{b.balance.toLocaleString('en-IN')}
+                </span>
+              </div>
+              <div className="text-[12.5px] font-bold text-slate-900 dark:text-white truncate">{b.shortName}</div>
+              <div className="text-[11.5px] font-bold font-tabular text-slate-600 dark:text-slate-300 mt-0.5 truncate">
+                Spent ₹{b.spent.toLocaleString('en-IN')}
+              </div>
+            </button>
+          );
+        })}
+      </section>
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">

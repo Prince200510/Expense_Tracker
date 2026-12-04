@@ -6,6 +6,7 @@ import { calculateAccountBalances, matchesBankAccount, parseTxDate } from '../ut
 import { BANKS, getBankById } from '../utils/banks';
 import QuickAddModal from '../components/Dashboard/QuickAddModal';
 import ComboboxField from '../components/ui/ComboboxField';
+import { useBankFilter } from '../contexts/BankFilterContext';
 import Swal from 'sweetalert2';
 import {
   LuPlus,
@@ -75,7 +76,7 @@ const Transactions = () => {
   const currentYear = today.getFullYear();
   const [selectedYear, setSelectedYear] = useState('ALL');
   const [selectedMonth, setSelectedMonth] = useState('ALL');
-  const [selectedAccount, setSelectedAccount] = useState('ALL');
+  const { selectedBank: selectedAccount, setSelectedBank: setSelectedAccount } = useBankFilter();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('All');

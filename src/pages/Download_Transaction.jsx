@@ -8,6 +8,7 @@ import {
   parseTxDate
 } from '../utils/analytics';
 import { BANKS } from '../utils/banks';
+import { useBankFilter } from '../contexts/BankFilterContext';
 import {
   buildStatementData,
   exportStatementPDF,
@@ -67,7 +68,7 @@ const formatRupee = (val, { signed = false } = {}) => {
 
 const Download_Transaction = () => {
   const currentYear = new Date().getFullYear();
-  const [selectedBank, setSelectedBank] = useState('ALL');
+  const { selectedBank, setSelectedBank } = useBankFilter();
   const [selectedYear, setSelectedYear] = useState(String(currentYear));
   const [selectedMonth, setSelectedMonth] = useState('ALL');
   const [selectedType, setSelectedType] = useState('ALL');

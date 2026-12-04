@@ -12,14 +12,15 @@ import DesktopView from '../components/Dashboard/DesktopView';
 import MobileView from '../components/Dashboard/MobileView';
 import QuickAddModal from '../components/Dashboard/QuickAddModal';
 import DashboardSkeleton from '../components/Dashboard/DashboardSkeleton';
+import { useBankFilter } from '../contexts/BankFilterContext';
 import Swal from 'sweetalert2';
 
 const Dashboard = () => {
+    const { selectedBank, setSelectedBank } = useBankFilter();
     const [allTransactions, setAllTransactions] = useState([]);
     const [timeFilter, setTimeFilter] = useState('6M');
     const [hasAutoPickedFilter, setHasAutoPickedFilter] = useState(false);
     const [selectedDate, setSelectedDate] = useState(new Date());
-    const [selectedBank, setSelectedBank] = useState('ALL');
     const [isLoaded, setIsLoaded] = useState(false);
     const [balanceOffset, setBalanceOffset] = useState(0);
     const [accountOffsets, setAccountOffsets] = useState({});

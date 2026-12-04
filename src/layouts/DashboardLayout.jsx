@@ -15,10 +15,12 @@ import {
   LuMenu,
   LuSun,
   LuMoon,
-  LuSettings
+  LuSettings,
+  LuLandmark
 } from 'react-icons/lu';
 import QuickAddModal from '../components/Dashboard/QuickAddModal';
 import { useTheme } from '../contexts/ThemeContext';
+import { useBankFilter } from '../contexts/BankFilterContext';
 import { getCurrentUserProfile } from '../utils/userDb';
 
 const NAV_ITEMS = [
@@ -35,6 +37,14 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
   const navigate = useNavigate();
   const currentPath = location.pathname;
   const { theme, toggleTheme } = useTheme();
+  const {
+    selectedBank,
+    setSelectedBank,
+    selectedBankObj,
+    accountBalances,
+    combinedBalance,
+    banks
+  } = useBankFilter();
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -162,6 +172,45 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
             </button>
           </div>
         </div>
+
+        {/* Mobile Global Bank Switcher Strip */}
+        <div className="h-10 px-3 border-t border-slate-100 dark:border-white/[0.06] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setSelectedBank('ALL')}
+            className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-[11.5px] font-semibold border shrink-0 transition-colors ${
+              selectedBank === 'ALL'
+                ? 'bg-amber-500/15 border-amber-500/50 text-slate-900 dark:text-amber-300'
+                : 'bg-slate-100/80 dark:bg-white/[0.04] border-transparent text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <LuLandmark className="w-3 h-3 text-amber-500 shrink-0" />
+            <span>All</span>
+            <span className="font-tabular opacity-85">₹{combinedBalance.toLocaleString('en-IN')}</span>
+          </button>
+          {banks.map((b) => {
+            const isSel = selectedBank === b.id;
+            const bal = Number((accountBalances[b.id] || 0).toFixed(2));
+            return (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => setSelectedBank(isSel ? 'ALL' : b.id)}
+                className={`inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-[11.5px] font-semibold border shrink-0 transition-colors ${
+                  isSel
+                    ? 'bg-amber-500/15 border-amber-500/50 text-slate-900 dark:text-amber-300'
+                    : 'bg-slate-100/80 dark:bg-white/[0.04] border-transparent text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <span className="w-3.5 h-3.5 rounded-full bg-white overflow-hidden shrink-0">
+                  <img src={b.icon} alt={b.shortName} className="w-full h-full object-cover" />
+                </span>
+                <span>{b.shortName}</span>
+                <span className="font-tabular opacity-85">₹{bal.toLocaleString('en-IN')}</span>
+              </button>
+            );
+          })}
+        </div>
       </header>
 
       {/* --- MOBILE SIDEBAR DRAWER --- */}
@@ -253,21 +302,66 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
       {/* --- MAIN CONTENT AREA --- */}
       <div className="md:pl-64 flex flex-col min-h-screen w-full min-w-0">
         {/* DESKTOP TOP HEADER */}
-        <header className="hidden md:flex fixed top-0 left-64 right-0 h-16 bg-white/85 dark:bg-[#090B10]/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.06] z-40 items-center justify-between px-8 gap-6 transition-colors duration-200">
-          <form onSubmit={handleSearchSubmit} className="flex items-center flex-1 max-w-md">
-            <div className="relative w-full">
-              <LuSearch className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search transactions, merchants..."
-                className="w-full h-10 pl-10 pr-4 bg-slate-100/80 dark:bg-[#11151E] hover:bg-slate-100 dark:hover:bg-[#151A25] focus:bg-white dark:focus:bg-[#151A25] border border-slate-200/70 dark:border-white/[0.07] focus:border-amber-500/50 dark:focus:border-amber-400/40 rounded-xl text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none transition-all"
-              />
-            </div>
-          </form>
+        <header className="hidden md:flex fixed top-0 left-64 right-0 h-16 bg-white/85 dark:bg-[#090B10]/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.06] z-40 items-center justify-between px-8 gap-4 transition-colors duration-200">
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            <form onSubmit={handleSearchSubmit} className="flex items-center flex-1 max-w-xs lg:max-w-sm">
+              <div className="relative w-full">
+                <LuSearch className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search transactions, merchants..."
+                  className="w-full h-10 pl-10 pr-4 bg-slate-100/80 dark:bg-[#11151E] hover:bg-slate-100 dark:hover:bg-[#151A25] focus:bg-white dark:focus:bg-[#151A25] border border-slate-200/70 dark:border-white/[0.07] focus:border-amber-500/50 dark:focus:border-amber-400/40 rounded-xl text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none transition-all"
+                />
+              </div>
+            </form>
 
-          <div className="flex items-center gap-2.5">
+            {/* Global Bank-Wise Filter Selector (Applies across Overview, Analytics, Budgets, Transactions, Statements) */}
+            <div
+              className={`h-10 px-3 rounded-xl border flex items-center gap-2 transition-all shrink-0 ${
+                selectedBank !== 'ALL'
+                  ? 'bg-amber-500/10 dark:bg-amber-400/10 border-amber-500/50 dark:border-amber-400/45'
+                  : 'bg-slate-100/80 dark:bg-[#11151E] border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.16]'
+              }`}
+            >
+              {selectedBankObj ? (
+                <span className="w-5 h-5 rounded-full bg-white border border-slate-200 dark:border-white/15 overflow-hidden shrink-0">
+                  <img src={selectedBankObj.icon} alt={selectedBankObj.shortName} className="w-full h-full object-cover" />
+                </span>
+              ) : (
+                <LuLandmark className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              )}
+              <select
+                aria-label="Filter entire app by bank account"
+                value={selectedBank}
+                onChange={(e) => setSelectedBank(e.target.value)}
+                className="bg-transparent text-[12.5px] font-semibold text-slate-800 dark:text-slate-100 outline-none cursor-pointer pr-1"
+              >
+                <option value="ALL" className="bg-white dark:bg-[#11151E]">
+                  All Banks · ₹{combinedBalance.toLocaleString('en-IN')}
+                </option>
+                {banks.map((b) => (
+                  <option key={b.id} value={b.id} className="bg-white dark:bg-[#11151E]">
+                    {b.shortName} · ₹{Number((accountBalances[b.id] || 0).toFixed(2)).toLocaleString('en-IN')}
+                  </option>
+                ))}
+              </select>
+              {selectedBank !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedBank('ALL')}
+                  className="w-5 h-5 rounded-full bg-amber-500/20 hover:bg-amber-500/30 text-amber-700 dark:text-amber-300 flex items-center justify-center cursor-pointer transition-colors"
+                  title="Show all banks"
+                  aria-label="Reset bank filter to all banks"
+                >
+                  <LuX className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
@@ -308,7 +402,7 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
         </header>
 
         {/* PAGE CONTENT */}
-        <main className="w-full pt-14 md:pt-16 pb-28 md:pb-10 flex-1 bg-[#F4F6FA] dark:bg-[#090B10] transition-colors duration-200">
+        <main className="w-full pt-[96px] md:pt-16 pb-28 md:pb-10 flex-1 bg-[#F4F6FA] dark:bg-[#090B10] transition-colors duration-200">
           {children}
         </main>
       </div>
@@ -373,7 +467,11 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
         </div>
       </nav>
 
-      <QuickAddModal isOpen={isQuickAddOpen} onClose={() => setIsQuickAddOpen(false)} />
+      <QuickAddModal
+        isOpen={isQuickAddOpen}
+        onClose={() => setIsQuickAddOpen(false)}
+        defaultBankId={selectedBank !== 'ALL' ? selectedBank : 'indian_bank'}
+      />
     </div>
   );
 };
