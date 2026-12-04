@@ -7,9 +7,12 @@ import {
   matchesBankAccount,
   parseTxDate
 } from '../utils/analytics';
-import { BANKS, getBankById } from '../utils/banks';
-import jsPDF from 'jspdf';
-import 'jspdf-autotable';
+import { BANKS } from '../utils/banks';
+import {
+  buildStatementData,
+  exportStatementPDF,
+  exportStatementExcel
+} from '../utils/statementExport';
 import {
   LuCrown,
   LuFileText,
@@ -17,14 +20,12 @@ import {
   LuCalendar,
   LuFilter,
   LuLandmark,
-  LuArrowDownLeft,
-  LuArrowUpRight,
   LuArrowLeftRight,
-  LuWallet,
   LuReceipt,
   LuRotateCcw,
   LuCheckCircle2,
-  LuArrowLeft
+  LuArrowLeft,
+  LuLoader2
 } from 'react-icons/lu';
 
 const CARD_SURFACE =
@@ -48,10 +49,21 @@ const MONTHS = [
 
 const TYPE_OPTIONS = [
   { value: 'ALL', label: 'All Types' },
-  { value: 'debit', label: 'Expenses' },
-  { value: 'credit', label: 'Income' },
-  { value: 'transfer', label: 'Transfers' }
+  { value: 'debit', label: 'Expenses Only' },
+  { value: 'credit', label: 'Income Only' },
+  { value: 'transfer', label: 'Transfers Only' }
 ];
+
+const formatRupee = (val, { signed = false } = {}) => {
+  const num = Number(val || 0);
+  const formatted = Math.abs(num).toLocaleString('en-IN', {
+    minimumFractionDigits: num % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2
+  });
+  if (num < 0) return `-₹${formatted}`;
+  if (signed && num > 0) return `+₹${formatted}`;
+  return `₹${formatted}`;
+};
 
 const Download_Transaction = () => {
   const currentYear = new Date().getFullYear();
@@ -64,6 +76,7 @@ const Download_Transaction = () => {
   const [balanceOffset, setBalanceOffset] = useState(0);
   const [message, setMessage] = useState('');
   const [downloadSuccess, setDownloadSuccess] = useState('');
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
 
   const userProfile = getCurrentUserProfile();
   const accountHolderName = userProfile.fullName || userProfile.username || 'Account Holder';
@@ -119,7 +132,7 @@ const Download_Transaction = () => {
     return Array.from(years).sort((a, b) => b - a);
   }, [historyData, currentYear]);
 
-  // Period + type filtered data (used to show per-bank matching counts on bank cards)
+  // Period + type filtered data for per-bank matching count badges
   const periodTypeFiltered = useMemo(() => {
     return historyData.filter((tx) => {
       if (selectedYear !== 'ALL') {
@@ -133,259 +146,85 @@ const Download_Transaction = () => {
     });
   }, [historyData, selectedYear, selectedMonth, selectedType]);
 
-  const filteredData = useMemo(() => {
-    if (selectedBank === 'ALL') return periodTypeFiltered;
-    return periodTypeFiltered.filter((tx) => matchesBankAccount(tx, selectedBank));
-  }, [periodTypeFiltered, selectedBank]);
-
-  const selectedBankObj = selectedBank !== 'ALL' ? getBankById(selectedBank) : null;
-  const activeAccountBalance = selectedBankObj
-    ? Number((accountBalances[selectedBankObj.id] || 0).toFixed(2))
-    : combinedBalance;
-
-  const totalIn = useMemo(
-    () => filteredData.filter((t) => t.type === 'credit').reduce((s, t) => s + Number(t.amount || 0), 0),
-    [filteredData]
+  const statement = useMemo(
+    () =>
+      buildStatementData({
+        historyData,
+        selectedBank,
+        selectedYear,
+        selectedMonth,
+        selectedType,
+        accountOffsets,
+        balanceOffset
+      }),
+    [historyData, selectedBank, selectedYear, selectedMonth, selectedType, accountOffsets, balanceOffset]
   );
-  const totalOut = useMemo(
-    () => filteredData.filter((t) => t.type === 'debit').reduce((s, t) => s + Number(t.amount || 0), 0),
-    [filteredData]
-  );
-  const totalTransfers = useMemo(
-    () => filteredData.filter((t) => t.type === 'transfer').reduce((s, t) => s + Number(t.amount || 0), 0),
-    [filteredData]
-  );
-  const netPeriodFlow = Number((totalIn - totalOut).toFixed(2));
 
   const periodLabel = `${
     selectedMonth === 'ALL' ? 'All Months' : MONTHS.find((m) => m.value === selectedMonth)?.label
   } ${selectedYear === 'ALL' ? 'All Years' : selectedYear}`;
 
-  const bankScopeLabel = selectedBankObj
-    ? `${selectedBankObj.name} (${selectedBankObj.shortName})`
-    : 'All Linked Accounts';
+  const selectedTypeLabel =
+    TYPE_OPTIONS.find((t) => t.value === selectedType)?.label || 'All Types';
 
-  const fileSlug = `${selectedBankObj ? selectedBankObj.shortName.replace(/\s+/g, '_') : 'All_Accounts'}_${selectedYear}_${
+  const fileSlug = `${
+    statement.selectedBankObj ? statement.selectedBankObj.shortName.replace(/\s+/g, '_') : 'All_Accounts'
+  }_${selectedYear}_${
     selectedMonth === 'ALL' ? 'all' : String(Number(selectedMonth) + 1).padStart(2, '0')
+  }`;
+
+  const refCode = `CL-${currentYear}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${
+    statement.selectedBankObj ? statement.selectedBankObj.id.slice(0, 4).toUpperCase() : 'ALL'
   }`;
 
   const flashSuccess = (text) => {
     setDownloadSuccess(text);
-    setTimeout(() => setDownloadSuccess(''), 3200);
+    setTimeout(() => setDownloadSuccess(''), 3400);
   };
 
-  const downloadPDF = () => {
+  const handleDownloadPDF = () => {
     setMessage('');
-    if (filteredData.length === 0) {
-      setMessage(`No transactions match ${selectedBankObj ? selectedBankObj.shortName : 'the selected filters'}.`);
+    if (statement.ledgerRows.length === 0) {
+      setMessage(`No transactions match ${statement.bankDisplayName} for ${periodLabel}.`);
       return;
     }
-
-    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
-
-    // Dark navy executive header banner
-    doc.setFillColor(11, 17, 32);
-    doc.rect(0, 0, pageWidth, 38, 'F');
-    // Champagne gold accent stripe
-    doc.setFillColor(245, 158, 11);
-    doc.rect(0, 38, pageWidth, 1.5, 'F');
-
-    // Brand title
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(17);
-    doc.setTextColor(255, 255, 255);
-    doc.text('CrownLedger', 14, 15);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
-    doc.setTextColor(245, 158, 11);
-    doc.text('OFFICIAL ACCOUNT STATEMENT', 14, 21.5);
-
-    // Right side metadata inside banner
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10.5);
-    doc.setTextColor(255, 255, 255);
-    doc.text(bankScopeLabel, pageWidth - 14, 14, { align: 'right' });
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
-    doc.setTextColor(203, 213, 225);
-    doc.text(`Period: ${periodLabel}`, pageWidth - 14, 20.5, { align: 'right' });
-    doc.text(`Generated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`, pageWidth - 14, 26.5, { align: 'right' });
-
-    // Holder line in banner bottom
-    const holderMeta = [
-      `Account Holder: ${accountHolderName}`,
-      userProfile.email ? `Email: ${userProfile.email}` : null,
-      userProfile.phone ? `Contact: ${userProfile.phone}` : null
-    ]
-      .filter(Boolean)
-      .join('   |   ');
-    doc.setFontSize(8);
-    doc.setTextColor(148, 163, 184);
-    doc.text(holderMeta, 14, 32.5);
-
-    // 4-Box Summary Strip
-    const boxY = 45;
-    const boxH = 17;
-    const gap = 3;
-    const boxW = (pageWidth - 28 - gap * 3) / 4;
-    const summaryBoxes = [
-      {
-        label: 'ENTRIES',
-        value: `${filteredData.length} txns`,
-        color: [15, 23, 42]
-      },
-      {
-        label: 'TOTAL CREDITS',
-        value: `+Rs. ${totalIn.toLocaleString('en-IN')}`,
-        color: [5, 150, 105]
-      },
-      {
-        label: 'TOTAL DEBITS',
-        value: `-Rs. ${totalOut.toLocaleString('en-IN')}`,
-        color: [225, 29, 72]
-      },
-      {
-        label: selectedBankObj ? `${selectedBankObj.shortName.toUpperCase()} BALANCE` : 'ALL ACCOUNTS BAL.',
-        value: `Rs. ${activeAccountBalance.toLocaleString('en-IN')}`,
-        color: [180, 83, 9]
-      }
-    ];
-
-    summaryBoxes.forEach((box, idx) => {
-      const x = 14 + idx * (boxW + gap);
-      doc.setFillColor(248, 250, 252);
-      doc.setDrawColor(226, 232, 240);
-      doc.roundedRect(x, boxY, boxW, boxH, 2.5, 2.5, 'FD');
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(6.8);
-      doc.setTextColor(100, 116, 139);
-      doc.text(box.label, x + 3, boxY + 5.8);
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(10);
-      doc.setTextColor(box.color[0], box.color[1], box.color[2]);
-      doc.text(box.value, x + 3, boxY + 13);
-    });
-
-    // Transaction Ledger Table
-    doc.autoTable({
-      head: [['Date', 'Merchant / Title', 'Category', 'Bank / Method', 'Type', 'Amount (INR)']],
-      body: filteredData.map((tx) => {
-        const bank = getBankById(tx.bank_id);
-        const fromBank = tx.type === 'transfer' ? getBankById(tx.from_account_id || tx.bank_id) : null;
-        const toBank = tx.type === 'transfer' ? getBankById(tx.to_account_id) : null;
-        const accountStr =
-          tx.type === 'transfer'
-            ? `${fromBank?.shortName || 'From'} -> ${toBank?.shortName || 'To'}`
-            : `${bank ? bank.shortName + ' · ' : ''}${tx.payment_method || 'Bank'}`;
-
-        const sign = tx.type === 'credit' ? '+' : tx.type === 'transfer' ? '' : '-';
-        return [
-          tx.date || '-',
-          tx.purpose || '-',
-          tx.type === 'transfer' ? 'Transfer' : tx.category || 'General',
-          accountStr,
-          (tx.type || 'debit').toUpperCase(),
-          `${sign}Rs. ${Number(tx.amount || 0).toLocaleString('en-IN')}`
-        ];
-      }),
-      startY: boxY + boxH + 7,
-      margin: { left: 14, right: 14, bottom: 18 },
-      styles: {
-        fontSize: 8.3,
-        cellPadding: 3,
-        textColor: [30, 41, 59],
-        lineColor: [226, 232, 240],
-        lineWidth: 0.15
-      },
-      headStyles: {
-        fillColor: [15, 23, 42],
-        textColor: [255, 255, 255],
-        fontStyle: 'bold',
-        fontSize: 8.2
-      },
-      alternateRowStyles: {
-        fillColor: [248, 250, 252]
-      },
-      columnStyles: {
-        0: { cellWidth: 22 },
-        4: { cellWidth: 19, halign: 'center' },
-        5: { cellWidth: 30, halign: 'right', fontStyle: 'bold' }
-      },
-      didParseCell: (data) => {
-        if (data.section === 'body' && data.column.index === 5) {
-          const tx = filteredData[data.row.index];
-          if (tx.type === 'credit') data.cell.styles.textColor = [5, 150, 105];
-          else if (tx.type === 'transfer') data.cell.styles.textColor = [2, 132, 199];
-          else data.cell.styles.textColor = [225, 29, 72];
-        }
-      },
-      didDrawPage: () => {
-        const pageCount = doc.internal.getNumberOfPages();
-        const currentPage = doc.internal.getCurrentPageInfo().pageNumber;
-        doc.setFontSize(7.5);
-        doc.setTextColor(148, 163, 184);
-        doc.text(
-          `CrownLedger Private Wealth · ${bankScopeLabel} · ${periodLabel}`,
-          14,
-          pageHeight - 8
-        );
-        doc.text(`Page ${currentPage} of ${pageCount}`, pageWidth - 14, pageHeight - 8, {
-          align: 'right'
-        });
-      }
-    });
-
-    doc.save(`CrownLedger_${fileSlug}.pdf`);
-    flashSuccess(`Downloaded CrownLedger_${fileSlug}.pdf`);
+    try {
+      exportStatementPDF({
+        statement,
+        userProfile,
+        periodLabel,
+        selectedTypeLabel,
+        fileSlug
+      });
+      flashSuccess(`PDF statement saved as CrownLedger_${fileSlug}.pdf`);
+    } catch (err) {
+      console.error('PDF export failed:', err);
+      setMessage('Could not generate PDF statement. Please try again.');
+    }
   };
 
-  const downloadCSV = () => {
+  const handleDownloadExcel = async () => {
     setMessage('');
-    if (filteredData.length === 0) {
-      setMessage(`No transactions match ${selectedBankObj ? selectedBankObj.shortName : 'the selected filters'}.`);
+    if (statement.ledgerRows.length === 0) {
+      setMessage(`No transactions match ${statement.bankDisplayName} for ${periodLabel}.`);
       return;
     }
-
-    const headers = [
-      'Date',
-      'Time',
-      'Title',
-      'Category',
-      'Bank / Account',
-      'To Account',
-      'Payment Method',
-      'Type',
-      'Amount (INR)',
-      'Note'
-    ];
-    const rows = filteredData.map((tx) => [
-      tx.date || '',
-      tx.time || '',
-      `"${(tx.purpose || '').replace(/"/g, '""')}"`,
-      tx.type === 'transfer' ? 'Transfer' : tx.category || 'General',
-      getBankById(tx.from_account_id || tx.bank_id)?.shortName || 'Indian Bank',
-      tx.type === 'transfer' ? getBankById(tx.to_account_id)?.shortName || '' : '',
-      tx.payment_method || '',
-      tx.type || 'debit',
-      tx.amount || 0,
-      `"${(tx.description || '').replace(/"/g, '""')}"`
-    ]);
-
-    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `CrownLedger_${fileSlug}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    flashSuccess(`Downloaded CrownLedger_${fileSlug}.csv`);
+    setIsExportingExcel(true);
+    try {
+      await exportStatementExcel({
+        statement,
+        userProfile,
+        periodLabel,
+        selectedTypeLabel,
+        fileSlug
+      });
+      flashSuccess(`Excel workbook (with live formulas & summary) saved as CrownLedger_${fileSlug}.xlsx`);
+    } catch (err) {
+      console.error('Excel export failed:', err);
+      setMessage('Could not generate Excel workbook. Please try again.');
+    } finally {
+      setIsExportingExcel(false);
+    }
   };
 
   const handleResetFilters = () => {
@@ -396,51 +235,53 @@ const Download_Transaction = () => {
     setMessage('');
   };
 
-  const previewRows = filteredData.slice(0, 25);
+  const hasEntries = statement.ledgerRows.length > 0;
+  const isFiltered =
+    selectedBank !== 'ALL' ||
+    selectedMonth !== 'ALL' ||
+    selectedType !== 'ALL' ||
+    selectedYear !== String(currentYear);
 
   return (
-    <div className="w-full max-w-[1200px] mx-auto px-4 md:px-8 py-6 pb-24 md:pb-10 space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
+    <div className="w-full max-w-[1160px] mx-auto px-4 md:px-8 py-6 pb-24 md:pb-12 space-y-5">
+      {/* Top Toolbar */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
           <Link
             to="/expense/main"
-            className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors mb-1"
+            className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors mb-1.5"
           >
             <LuArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Overview</span>
           </Link>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/10 dark:bg-amber-400/15 border border-amber-500/25 dark:border-amber-400/30 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <LuCrown className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-[23px] font-bold text-slate-900 dark:text-white tracking-tight leading-tight">
-                Account Statements
-              </h1>
-              <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Choose a specific bank or all accounts to preview and export crisp PDF or CSV statements
-              </p>
-            </div>
-          </div>
+          <h1 className="text-[23px] font-bold text-slate-900 dark:text-white tracking-tight leading-tight">
+            Account Statements
+          </h1>
+          <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
+            Select a bank account and period to preview and export print-ready PDF or formula-driven Excel statements
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={downloadCSV}
-            disabled={filteredData.length === 0}
-            className="h-10 px-4 rounded-xl bg-white dark:bg-[#11151E] hover:bg-slate-50 dark:hover:bg-white/[0.06] border border-slate-200 dark:border-white/[0.1] text-slate-800 dark:text-slate-100 text-[13px] font-bold inline-flex items-center gap-2 shadow-sm dark:shadow-none cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-all"
+            onClick={handleDownloadExcel}
+            disabled={!hasEntries || isExportingExcel}
+            className="h-10 px-4 rounded-xl bg-white dark:bg-[#11151E] hover:bg-slate-50 dark:hover:bg-white/[0.06] border border-slate-200 dark:border-white/[0.12] text-slate-800 dark:text-slate-100 text-[13px] font-bold inline-flex items-center gap-2 shadow-sm dark:shadow-none cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-all"
           >
-            <LuFileSpreadsheet className="w-4 h-4 text-emerald-500" />
-            <span>Export CSV</span>
+            {isExportingExcel ? (
+              <LuLoader2 className="w-4 h-4 text-emerald-500 animate-spin" />
+            ) : (
+              <LuFileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            )}
+            <span>{isExportingExcel ? 'Preparing Excel...' : 'Download Excel (.xlsx)'}</span>
           </button>
 
           <button
             type="button"
-            onClick={downloadPDF}
-            disabled={filteredData.length === 0}
-            className="h-10 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[13px] font-bold inline-flex items-center gap-2 shadow-[0_6px_20px_rgba(245,158,11,0.22)] active:scale-[0.98] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-all"
+            onClick={handleDownloadPDF}
+            disabled={!hasEntries}
+            className="h-10 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-[13px] font-bold inline-flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-all"
           >
             <LuFileText className="w-4 h-4" />
             <span>Download PDF</span>
@@ -448,85 +289,44 @@ const Download_Transaction = () => {
         </div>
       </div>
 
-      {/* Download confirmation / error toast banner */}
+      {/* Status banners */}
       {downloadSuccess && (
-        <div className="px-4 py-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[13px] font-semibold flex items-center gap-2">
+        <div className="px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[13px] font-semibold flex items-center gap-2">
           <LuCheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
           <span>{downloadSuccess}</span>
         </div>
       )}
       {message && (
-        <div className="px-4 py-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-[13px] font-semibold">
+        <div className="px-4 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-[13px] font-semibold">
           {message}
         </div>
       )}
 
-      {/* Step 1: Select Bank Account */}
-      <section className={`${CARD_SURFACE} p-5 space-y-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-[14.5px] font-bold text-slate-900 dark:text-white">
-              1. Choose Bank Account
-            </h2>
-            <p className="text-[12px] text-slate-500 dark:text-slate-400">
-              Download a combined statement or isolate a single bank (SBI, Indian Bank, IPPB, DOP, Wallet, Card)
-            </p>
-          </div>
-          {(selectedBank !== 'ALL' || selectedMonth !== 'ALL' || selectedType !== 'ALL' || selectedYear !== String(currentYear)) && (
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="h-8 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-300 text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <LuRotateCcw className="w-3.5 h-3.5" />
-              <span>Reset</span>
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
-          {/* All Accounts Card */}
+      {/* Compact Bank Selector & Filter Controls */}
+      <section className={`${CARD_SURFACE} p-4 space-y-3.5`}>
+        {/* Selectable Bank Strip */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
           <button
             type="button"
             onClick={() => {
               setSelectedBank('ALL');
               setMessage('');
             }}
-            className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
+            className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-left transition-all cursor-pointer shrink-0 ${
               selectedBank === 'ALL'
-                ? 'bg-amber-500/10 dark:bg-amber-400/10 border-amber-500 dark:border-amber-400 shadow-sm'
-                : 'bg-slate-50/70 dark:bg-[#0B0E15] border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/[0.16]'
+                ? 'bg-slate-900 dark:bg-amber-400/15 border-slate-900 dark:border-amber-400 text-white dark:text-amber-300'
+                : 'bg-slate-50 dark:bg-[#0B0E15] border-slate-200/80 dark:border-white/[0.08] text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.18]'
             }`}
           >
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-                  selectedBank === 'ALL'
-                    ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
-                    : 'bg-white dark:bg-white/[0.06] text-slate-500 dark:text-slate-300 border border-slate-200/70 dark:border-white/10'
-                }`}
-              >
-                <LuLandmark className="w-4 h-4" />
-              </span>
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 font-tabular">
-                {periodTypeFiltered.length} txns
-              </span>
-            </div>
-            <div className="min-w-0">
-              <div
-                className={`text-[12.5px] font-bold truncate ${
-                  selectedBank === 'ALL' ? 'text-amber-700 dark:text-amber-300' : 'text-slate-900 dark:text-white'
-                }`}
-              >
-                All Banks
-              </div>
-              <div className="text-[12px] font-bold font-tabular text-slate-700 dark:text-slate-200 mt-0.5 truncate">
-                ₹{combinedBalance.toLocaleString('en-IN')}
+            <LuLandmark className="w-4 h-4 shrink-0 opacity-85" />
+            <div className="leading-tight">
+              <div className="text-[12.5px] font-bold">All Banks</div>
+              <div className={`text-[11px] font-tabular ${selectedBank === 'ALL' ? 'text-slate-300 dark:text-amber-200/80' : 'text-slate-500 dark:text-slate-400'}`}>
+                {formatRupee(combinedBalance)} · {periodTypeFiltered.length}
               </div>
             </div>
           </button>
 
-          {/* Individual Bank Cards */}
           {BANKS.map((bank) => {
             const isSelected = selectedBank === bank.id;
             const bal = Number((accountBalances[bank.id] || 0).toFixed(2));
@@ -539,34 +339,19 @@ const Download_Transaction = () => {
                   setSelectedBank(bank.id);
                   setMessage('');
                 }}
-                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
+                className={`inline-flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition-all cursor-pointer shrink-0 ${
                   isSelected
-                    ? 'bg-amber-500/10 dark:bg-amber-400/10 border-amber-500 dark:border-amber-400 shadow-sm'
-                    : 'bg-slate-50/70 dark:bg-[#0B0E15] border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/[0.16]'
+                    ? 'bg-slate-900 dark:bg-amber-400/15 border-slate-900 dark:border-amber-400 text-white dark:text-amber-300'
+                    : 'bg-slate-50 dark:bg-[#0B0E15] border-slate-200/80 dark:border-white/[0.08] text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.18]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="w-8 h-8 rounded-full bg-white border border-slate-200/80 dark:border-white/15 overflow-hidden shrink-0 shadow-sm">
-                    <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-cover" />
-                  </span>
-                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 font-tabular">
-                    {txCount} {txCount === 1 ? 'txn' : 'txns'}
-                  </span>
-                </div>
-                <div className="min-w-0">
-                  <div
-                    className={`text-[12.5px] font-bold truncate ${
-                      isSelected ? 'text-amber-700 dark:text-amber-300' : 'text-slate-900 dark:text-white'
-                    }`}
-                  >
-                    {bank.shortName}
-                  </div>
-                  <div
-                    className={`text-[12px] font-bold font-tabular mt-0.5 truncate ${
-                      bal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    ₹{bal.toLocaleString('en-IN')}
+                <span className="w-6 h-6 rounded-full bg-white border border-slate-200 dark:border-white/15 overflow-hidden shrink-0">
+                  <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-cover" />
+                </span>
+                <div className="leading-tight">
+                  <div className="text-[12.5px] font-bold">{bank.shortName}</div>
+                  <div className={`text-[11px] font-tabular ${isSelected ? 'text-slate-300 dark:text-amber-200/80' : 'text-slate-500 dark:text-slate-400'}`}>
+                    {formatRupee(bal)} · {txCount}
                   </div>
                 </div>
               </button>
@@ -574,18 +359,16 @@ const Download_Transaction = () => {
           })}
         </div>
 
-        {/* Step 2: Period & Type Controls */}
-        <div className="pt-3 border-t border-slate-100 dark:border-white/[0.07] grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          <div className="md:col-span-3">
-            <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 block mb-1.5">
-              Year
-            </label>
-            <div className="flex items-center h-10 px-3 bg-slate-50 dark:bg-[#090B10] border border-slate-200 dark:border-white/[0.09] rounded-xl">
-              <LuCalendar className="w-4 h-4 text-amber-500 dark:text-amber-400 mr-2 shrink-0" />
+        {/* Period & Type Row */}
+        <div className="pt-3 border-t border-slate-100 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="inline-flex items-center h-9 px-3 bg-slate-50 dark:bg-[#0B0E15] border border-slate-200 dark:border-white/[0.09] rounded-xl">
+              <LuCalendar className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 mr-2 shrink-0" />
               <select
+                aria-label="Statement year"
                 value={selectedYear}
                 onChange={(e) => setSelectedYear(e.target.value)}
-                className="w-full bg-transparent text-[13px] font-semibold text-slate-800 dark:text-white outline-none cursor-pointer"
+                className="bg-transparent text-[12.5px] font-semibold text-slate-800 dark:text-slate-100 outline-none cursor-pointer"
               >
                 <option value="ALL" className="bg-white dark:bg-[#11151E]">All Years</option>
                 {availableYears.map((y) => (
@@ -593,334 +376,431 @@ const Download_Transaction = () => {
                 ))}
               </select>
             </div>
-          </div>
 
-          <div className="md:col-span-3">
-            <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 block mb-1.5">
-              Month
-            </label>
-            <div className="flex items-center h-10 px-3 bg-slate-50 dark:bg-[#090B10] border border-slate-200 dark:border-white/[0.09] rounded-xl">
+            <div className="inline-flex items-center h-9 px-3 bg-slate-50 dark:bg-[#0B0E15] border border-slate-200 dark:border-white/[0.09] rounded-xl">
               <select
+                aria-label="Statement month"
                 value={selectedMonth}
                 onChange={(e) => setSelectedMonth(e.target.value)}
-                className="w-full bg-transparent text-[13px] font-semibold text-slate-800 dark:text-white outline-none cursor-pointer"
+                className="bg-transparent text-[12.5px] font-semibold text-slate-800 dark:text-slate-100 outline-none cursor-pointer"
               >
                 {MONTHS.map((m) => (
                   <option key={m.value} value={m.value} className="bg-white dark:bg-[#11151E]">{m.label}</option>
                 ))}
               </select>
             </div>
-          </div>
 
-          <div className="md:col-span-6">
-            <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mb-1.5">
-              <LuFilter className="w-3.5 h-3.5 text-slate-400" />
-              <span>Transaction Type</span>
-            </label>
-            <div className="grid grid-cols-4 bg-slate-100 dark:bg-[#090B10] p-1 rounded-xl border border-slate-200/80 dark:border-white/[0.08] gap-1">
-              {TYPE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setSelectedType(opt.value)}
-                  className={`h-8 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
-                    selectedType === opt.value
-                      ? 'bg-amber-500 dark:bg-amber-400 text-slate-950 shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+            <div className="inline-flex items-center h-9 px-3 bg-slate-50 dark:bg-[#0B0E15] border border-slate-200 dark:border-white/[0.09] rounded-xl">
+              <LuFilter className="w-3.5 h-3.5 text-slate-400 mr-2 shrink-0" />
+              <select
+                aria-label="Transaction type"
+                value={selectedType}
+                onChange={(e) => setSelectedType(e.target.value)}
+                className="bg-transparent text-[12.5px] font-semibold text-slate-800 dark:text-slate-100 outline-none cursor-pointer"
+              >
+                {TYPE_OPTIONS.map((t) => (
+                  <option key={t.value} value={t.value} className="bg-white dark:bg-[#11151E]">{t.label}</option>
+                ))}
+              </select>
             </div>
           </div>
-        </div>
-      </section>
 
-      {/* Step 2: Live Executive Bank Statement Preview */}
-      <section aria-label="Statement preview" className={`${CARD_SURFACE} overflow-hidden`}>
-        {/* Statement Header Banner */}
-        <div
-          className="px-6 py-5 border-b border-amber-500/20 text-white relative overflow-hidden"
-          style={{
-            background:
-              'linear-gradient(135deg, #090D18 0%, #101A33 55%, #0B1222 100%)'
-          }}
-        >
-          <div
-            className="pointer-events-none absolute -right-16 -top-16 w-60 h-60 rounded-full opacity-20"
-            style={{
-              background: 'radial-gradient(circle, rgba(245,158,11,0.45) 0%, transparent 70%)'
-            }}
-          />
-
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              {selectedBankObj ? (
-                <div className="w-12 h-12 rounded-2xl bg-white p-1 border-2 border-amber-400/50 shadow-lg overflow-hidden shrink-0 flex items-center justify-center">
-                  <img
-                    src={selectedBankObj.icon}
-                    alt={selectedBankObj.shortName}
-                    className="w-full h-full object-cover rounded-xl"
-                  />
-                </div>
-              ) : (
-                <div className="w-12 h-12 rounded-2xl bg-amber-400/15 border border-amber-400/35 text-amber-400 flex items-center justify-center shrink-0">
-                  <LuCrown className="w-6 h-6" />
-                </div>
-              )}
-
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-amber-400">
-                    CrownLedger Statement
-                  </span>
-                </div>
-                <h2 className="text-[19px] font-bold text-white tracking-tight mt-0.5">
-                  {bankScopeLabel}
-                </h2>
-                <p className="text-[12.5px] text-slate-300 mt-0.5">
-                  {accountHolderName}
-                  {userProfile.email ? ` · ${userProfile.email}` : ''}
-                  {userProfile.phone ? ` · ${userProfile.phone}` : ''}
-                </p>
-              </div>
-            </div>
-
-            <div className="text-left sm:text-right">
-              <div className="text-[11px] uppercase tracking-wider font-semibold text-slate-400">
-                Statement Period
-              </div>
-              <div className="text-[15px] font-bold text-white mt-0.5">{periodLabel}</div>
-              <div className="text-[12px] text-amber-300/90 mt-0.5 font-medium">
-                {filteredData.length} {filteredData.length === 1 ? 'entry' : 'entries'} ready for export
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* 4 Summary Metrics */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 dark:divide-white/[0.07] border-b border-slate-100 dark:border-white/[0.07] bg-slate-50/50 dark:bg-[#0C1018]">
-          <div className="p-4 sm:p-5">
-            <div className="flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              <LuArrowDownLeft className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Total Credits</span>
-            </div>
-            <div className="text-[22px] font-bold text-emerald-600 dark:text-emerald-400 font-tabular mt-1">
-              +₹{totalIn.toLocaleString('en-IN')}
-            </div>
-            <span className="text-[11.5px] text-slate-500 dark:text-slate-400">
-              {filteredData.filter((t) => t.type === 'credit').length} credits
-            </span>
-          </div>
-
-          <div className="p-4 sm:p-5">
-            <div className="flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              <LuArrowUpRight className="w-3.5 h-3.5 text-rose-500" />
-              <span>Total Debits</span>
-            </div>
-            <div className="text-[22px] font-bold text-rose-600 dark:text-rose-400 font-tabular mt-1">
-              -₹{totalOut.toLocaleString('en-IN')}
-            </div>
-            <span className="text-[11.5px] text-slate-500 dark:text-slate-400">
-              {filteredData.filter((t) => t.type === 'debit').length} expenses
-            </span>
-          </div>
-
-          <div className="p-4 sm:p-5">
-            <div className="flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              <LuArrowLeftRight className="w-3.5 h-3.5 text-sky-500" />
-              <span>Period Net Flow</span>
-            </div>
-            <div
-              className={`text-[22px] font-bold font-tabular mt-1 ${
-                netPeriodFlow >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
-              }`}
-            >
-              {netPeriodFlow >= 0 ? '+' : '-'}₹{Math.abs(netPeriodFlow).toLocaleString('en-IN')}
-            </div>
-            <span className="text-[11.5px] text-slate-500 dark:text-slate-400">
-              {totalTransfers > 0 ? `Transfers: ₹${totalTransfers.toLocaleString('en-IN')}` : 'Excludes transfers'}
-            </span>
-          </div>
-
-          <div className="p-4 sm:p-5">
-            <div className="flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              <LuWallet className="w-3.5 h-3.5 text-amber-500" />
-              <span>{selectedBankObj ? `${selectedBankObj.shortName} Balance` : 'Total Balance'}</span>
-            </div>
-            <div className="text-[22px] font-bold text-slate-900 dark:text-white font-tabular mt-1">
-              ₹{activeAccountBalance.toLocaleString('en-IN')}
-            </div>
-            <span className="text-[11.5px] text-slate-500 dark:text-slate-400">Live current balance</span>
-          </div>
-        </div>
-
-        {/* Statement Preview Table */}
-        {previewRows.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-100 dark:border-white/[0.07] text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-white/[0.02]">
-                  <th className="py-3 px-5">Date</th>
-                  <th className="py-3 px-4">Merchant / Title</th>
-                  <th className="py-3 px-4">Category</th>
-                  <th className="py-3 px-4">Account &amp; Method</th>
-                  <th className="py-3 px-4 text-center">Type</th>
-                  <th className="py-3 px-5 text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05] text-[13px]">
-                {previewRows.map((tx) => {
-                  const isCredit = tx.type === 'credit';
-                  const isTransfer = tx.type === 'transfer';
-                  const bank = getBankById(tx.bank_id);
-                  const fromBank = isTransfer ? getBankById(tx.from_account_id || tx.bank_id) : null;
-                  const toBank = isTransfer ? getBankById(tx.to_account_id) : null;
-
-                  return (
-                    <tr
-                      key={tx.id}
-                      className="hover:bg-slate-50/80 dark:hover:bg-white/[0.02] transition-colors"
-                    >
-                      <td className="py-3.5 px-5 whitespace-nowrap">
-                        <div className="font-semibold text-slate-800 dark:text-slate-200 font-tabular">
-                          {tx.date || '-'}
-                        </div>
-                        {tx.time && (
-                          <div className="text-[11px] text-slate-400 dark:text-slate-500">{tx.time}</div>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 max-w-[260px]">
-                        <div className="font-semibold text-slate-900 dark:text-white truncate">
-                          {tx.purpose || 'Transaction'}
-                        </div>
-                        {tx.description && (
-                          <div className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate">
-                            {tx.description}
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap text-slate-600 dark:text-slate-300">
-                        {isTransfer ? 'Transfer' : tx.category || 'General'}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {isTransfer ? (
-                          <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-sky-600 dark:text-sky-400">
-                            <LuArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
-                            <span>
-                              {fromBank?.shortName || 'From'} → {toBank?.shortName || 'To'}
-                            </span>
-                          </span>
-                        ) : (
-                          <div className="inline-flex items-center gap-2">
-                            {bank && (
-                              <span className="w-5 h-5 rounded-full bg-white border border-slate-200 dark:border-white/10 overflow-hidden shrink-0">
-                                <img src={bank.icon} alt={bank.shortName} className="w-full h-full object-cover" />
-                              </span>
-                            )}
-                            <span className="text-slate-700 dark:text-slate-200 font-medium">
-                              {bank?.shortName || 'Indian Bank'}
-                            </span>
-                            <span className="text-slate-400 dark:text-slate-500 text-[12px]">
-                              · {tx.payment_method || 'Bank'}
-                            </span>
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide ${
-                            isCredit
-                              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                              : isTransfer
-                              ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400'
-                              : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
-                          }`}
-                        >
-                          {isCredit ? 'Credit' : isTransfer ? 'Transfer' : 'Debit'}
-                        </span>
-                      </td>
-
-                      <td
-                        className={`py-3.5 px-5 text-right whitespace-nowrap font-bold font-tabular text-[14px] ${
-                          isCredit
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : isTransfer
-                            ? 'text-sky-600 dark:text-sky-400'
-                            : 'text-rose-600 dark:text-rose-400'
-                        }`}
-                      >
-                        {isCredit ? '+' : isTransfer ? '' : '-'}₹{Number(tx.amount || 0).toLocaleString('en-IN')}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-
-            {filteredData.length > previewRows.length && (
-              <div className="px-5 py-3 text-center text-[12px] font-medium text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-white/[0.02] border-t border-slate-100 dark:border-white/[0.06]">
-                Showing first {previewRows.length} of {filteredData.length} matching entries · All {filteredData.length} entries will be included in the downloaded PDF / CSV.
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="py-14 px-6 flex flex-col items-center justify-center text-center">
-            <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-white/[0.05] text-slate-400 flex items-center justify-center mb-3">
-              <LuReceipt className="w-6 h-6" />
-            </div>
-            <p className="text-[15px] font-bold text-slate-800 dark:text-slate-100">
-              No transactions found for {selectedBankObj ? selectedBankObj.shortName : 'these filters'}
-            </p>
-            <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1 max-w-sm">
-              Try switching to another bank account, selecting All Months, or resetting your filters.
-            </p>
+          {isFiltered && (
             <button
               type="button"
               onClick={handleResetFilters}
-              className="mt-4 h-9 px-4 rounded-xl bg-amber-500/15 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[12.5px] font-bold cursor-pointer transition-colors"
+              className="h-9 px-3 rounded-xl text-[12px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              Reset all filters
+              <LuRotateCcw className="w-3.5 h-3.5" />
+              <span>Reset filters</span>
             </button>
+          )}
+        </div>
+      </section>
+
+      {/* Editorial Statement Document Sheet Preview (mirrors PDF & Excel layout) */}
+      <article
+        aria-label="Account statement preview"
+        className="bg-white dark:bg-[#10141D] rounded-2xl border border-slate-200 dark:border-white/[0.09] shadow-sm dark:shadow-none overflow-hidden"
+      >
+        {/* Subtle burnished-gold architectural top rule */}
+        <div className="h-[3px] w-full bg-amber-600/85 dark:bg-amber-400/85" />
+
+        {/* Statement Letterhead */}
+        <div className="px-6 sm:px-8 pt-6 pb-5 border-b border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/10 dark:bg-amber-400/15 border border-amber-500/25 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <LuCrown className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-[19px] font-bold text-slate-900 dark:text-white tracking-tight leading-none">
+                Crown<span className="text-amber-600 dark:text-amber-400">Ledger</span>
+              </div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400 mt-1">
+                Private Account Statement
+              </div>
+            </div>
+          </div>
+
+          <div className="text-left sm:text-right">
+            <div className="text-[12.5px] font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+              Statement of Account
+            </div>
+            <div className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5 font-tabular">
+              Ref: {refCode} · Currency: INR
+            </div>
+            <div className="text-[11.5px] text-slate-400 dark:text-slate-500 mt-0.5">
+              Generated {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+            </div>
+          </div>
+        </div>
+
+        {/* Two-Column Account Details + Tabular Accounting Summary */}
+        <div className="px-6 sm:px-8 py-5 grid grid-cols-1 md:grid-cols-12 gap-6 border-b border-slate-200/80 dark:border-white/[0.08]">
+          {/* Left: Account Info */}
+          <div className="md:col-span-6 space-y-3">
+            <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+              Account Details
+            </div>
+            <div className="flex items-center gap-2.5">
+              {statement.selectedBankObj ? (
+                <span className="w-7 h-7 rounded-full bg-white border border-slate-200 dark:border-white/15 overflow-hidden shrink-0">
+                  <img
+                    src={statement.selectedBankObj.icon}
+                    alt={statement.selectedBankObj.shortName}
+                    className="w-full h-full object-cover"
+                  />
+                </span>
+              ) : (
+                <span className="w-7 h-7 rounded-full bg-slate-100 dark:bg-white/[0.07] text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                  <LuLandmark className="w-3.5 h-3.5" />
+                </span>
+              )}
+              <h2 className="text-[17px] font-bold text-slate-900 dark:text-white">
+                {statement.bankDisplayName}
+              </h2>
+            </div>
+
+            <dl className="grid grid-cols-[120px_1fr] gap-y-1.5 text-[12.5px]">
+              <dt className="text-slate-500 dark:text-slate-400">Account Holder</dt>
+              <dd className="font-semibold text-slate-900 dark:text-slate-100">{accountHolderName}</dd>
+
+              <dt className="text-slate-500 dark:text-slate-400">Statement Period</dt>
+              <dd className="font-semibold text-slate-900 dark:text-slate-100">{periodLabel}</dd>
+
+              <dt className="text-slate-500 dark:text-slate-400">Scope</dt>
+              <dd className="font-semibold text-slate-900 dark:text-slate-100">{selectedTypeLabel}</dd>
+
+              {userProfile.email && (
+                <>
+                  <dt className="text-slate-500 dark:text-slate-400">Email</dt>
+                  <dd className="font-medium text-slate-700 dark:text-slate-300 truncate">{userProfile.email}</dd>
+                </>
+              )}
+              {userProfile.phone && (
+                <>
+                  <dt className="text-slate-500 dark:text-slate-400">Contact</dt>
+                  <dd className="font-medium text-slate-700 dark:text-slate-300">{userProfile.phone}</dd>
+                </>
+              )}
+            </dl>
+          </div>
+
+          {/* Right: Accounting Balance Summary Ledger */}
+          <div className="md:col-span-6 bg-slate-50/80 dark:bg-[#0B0E15] border border-slate-200/80 dark:border-white/[0.07] border-l-[3px] border-l-amber-600 dark:border-l-amber-400 rounded-xl p-4">
+            <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 mb-2.5">
+              Accounting Summary
+            </div>
+            <div className="space-y-1.5 text-[13px]">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-600 dark:text-slate-300">Opening Balance</span>
+                <span className="font-semibold font-tabular text-slate-800 dark:text-slate-200">
+                  {formatRupee(statement.openingBalance)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-600 dark:text-slate-300">
+                  Total Credits ({statement.creditCount})
+                </span>
+                <span className="font-semibold font-tabular text-emerald-600 dark:text-emerald-400">
+                  {formatRupee(statement.totalCredits, { signed: true })}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-600 dark:text-slate-300">
+                  Total Debits ({statement.debitCount})
+                </span>
+                <span className="font-semibold font-tabular text-rose-600 dark:text-rose-400">
+                  {statement.totalDebits > 0 ? `-${formatRupee(statement.totalDebits)}` : '₹0'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-600 dark:text-slate-300">Net Period Movement</span>
+                <span
+                  className={`font-semibold font-tabular ${
+                    statement.netMovement >= 0
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {formatRupee(statement.netMovement, { signed: true })}
+                </span>
+              </div>
+              <div className="pt-2 mt-2 border-t border-slate-200 dark:border-white/[0.1] flex items-center justify-between">
+                <span className="text-[13.5px] font-bold text-slate-900 dark:text-white">
+                  Closing Balance
+                </span>
+                <span className="text-[16px] font-bold font-tabular text-slate-900 dark:text-white">
+                  {formatRupee(statement.closingBalance)}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Chronological Accounting Ledger Table */}
+        <div className="px-6 sm:px-8 pt-4 pb-2 flex items-center justify-between gap-2">
+          <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-slate-700 dark:text-slate-200">
+            Transaction Ledger ({statement.ledgerRows.length}{' '}
+            {statement.ledgerRows.length === 1 ? 'entry' : 'entries'})
+          </h3>
+          <span className="text-[11.5px] text-slate-500 dark:text-slate-400">
+            Chronological order · Debit / Credit / Running Balance
+          </span>
+        </div>
+
+        {hasEntries ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-900 dark:bg-[#0B0E15] text-white dark:text-slate-200 text-[11px] uppercase tracking-wider font-bold border-y border-slate-900 dark:border-white/[0.1]">
+                  <th className="py-3 pl-6 sm:pl-8 pr-3 whitespace-nowrap">Date</th>
+                  <th className="py-3 px-3">Particulars</th>
+                  <th className="py-3 px-3">Category &amp; Mode</th>
+                  <th className="py-3 px-3 text-right whitespace-nowrap">Debit (Dr)</th>
+                  <th className="py-3 px-3 text-right whitespace-nowrap">Credit (Cr)</th>
+                  <th className="py-3 pl-3 pr-6 sm:pr-8 text-right whitespace-nowrap">Balance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06] text-[13px]">
+                {statement.openingBalance !== 0 && (
+                  <tr className="bg-slate-50/70 dark:bg-white/[0.02] italic text-slate-500 dark:text-slate-400">
+                    <td className="py-2.5 pl-6 sm:pl-8 pr-3">—</td>
+                    <td className="py-2.5 px-3 font-medium">Opening Balance Brought Forward</td>
+                    <td className="py-2.5 px-3 text-[12px]">Balance B/F</td>
+                    <td className="py-2.5 px-3 text-right">—</td>
+                    <td className="py-2.5 px-3 text-right">—</td>
+                    <td className="py-2.5 pl-3 pr-6 sm:pr-8 text-right font-bold font-tabular text-slate-700 dark:text-slate-200">
+                      {formatRupee(statement.openingBalance)}
+                    </td>
+                  </tr>
+                )}
+
+                {statement.ledgerRows.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="hover:bg-slate-50/80 dark:hover:bg-white/[0.02] transition-colors"
+                  >
+                    <td className="py-3 pl-6 sm:pl-8 pr-3 whitespace-nowrap align-top">
+                      <div className="font-semibold text-slate-800 dark:text-slate-200 font-tabular">
+                        {row.date}
+                      </div>
+                      {row.time && (
+                        <div className="text-[11px] text-slate-400 dark:text-slate-500">{row.time}</div>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-3 max-w-[260px] align-top">
+                      <div className="font-semibold text-slate-900 dark:text-white leading-snug">
+                        {row.particulars}
+                      </div>
+                      {row.note && (
+                        <div className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                          {row.note}
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-3 align-top">
+                      {row.isTransfer ? (
+                        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-sky-600 dark:text-sky-400">
+                          <LuArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+                          <span>Transfer · {row.accountLabel}</span>
+                        </span>
+                      ) : (
+                        <div className="text-[12.5px] text-slate-600 dark:text-slate-300">
+                          <span className="font-medium text-slate-700 dark:text-slate-200">{row.category}</span>
+                          <span className="text-slate-400 dark:text-slate-500">
+                            {' '}· {row.method}
+                            {selectedBank === 'ALL' ? ` (${row.accountLabel})` : ''}
+                          </span>
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-3 text-right whitespace-nowrap font-tabular align-top">
+                      {row.debit > 0 ? (
+                        <span className="font-bold text-rose-600 dark:text-rose-400">
+                          {formatRupee(row.debit)}
+                        </span>
+                      ) : (
+                        <span className="text-slate-300 dark:text-slate-600">—</span>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-3 text-right whitespace-nowrap font-tabular align-top">
+                      {row.credit > 0 ? (
+                        <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                          {formatRupee(row.credit)}
+                        </span>
+                      ) : (
+                        <span className="text-slate-300 dark:text-slate-600">—</span>
+                      )}
+                    </td>
+
+                    <td className="py-3 pl-3 pr-6 sm:pr-8 text-right whitespace-nowrap font-bold font-tabular text-slate-900 dark:text-white align-top">
+                      {formatRupee(row.runningBalance)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+
+              {/* Accounting Totals Row */}
+              <tfoot>
+                <tr className="bg-slate-100/90 dark:bg-white/[0.04] border-t-2 border-slate-300 dark:border-white/[0.15] border-b border-slate-200 dark:border-white/[0.08] text-[13px] font-bold">
+                  <td colSpan={3} className="py-3.5 pl-6 sm:pl-8 pr-3 text-right uppercase tracking-wider text-[11.5px] text-slate-600 dark:text-slate-300">
+                    Totals ({statement.ledgerRows.length} entries)
+                  </td>
+                  <td className="py-3.5 px-3 text-right font-tabular text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                    {formatRupee(statement.totalDebits)}
+                  </td>
+                  <td className="py-3.5 px-3 text-right font-tabular text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                    {formatRupee(statement.totalCredits)}
+                  </td>
+                  <td className="py-3.5 pl-3 pr-6 sm:pr-8 text-right font-tabular text-slate-900 dark:text-white whitespace-nowrap">
+                    {formatRupee(statement.closingBalance)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        ) : (
+          <div className="py-14 px-6 flex flex-col items-center justify-center text-center border-t border-slate-100 dark:border-white/[0.06]">
+            <div className="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-white/[0.05] text-slate-400 flex items-center justify-center mb-3">
+              <LuReceipt className="w-5 h-5" />
+            </div>
+            <p className="text-[14.5px] font-bold text-slate-800 dark:text-slate-100">
+              No transactions for {statement.bankDisplayName} in {periodLabel}
+            </p>
+            <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-1">
+              Switch bank account or change the period filter to view statement entries.
+            </p>
+            {isFiltered && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="mt-3.5 h-9 px-4 rounded-xl bg-amber-500/15 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[12.5px] font-bold cursor-pointer transition-colors"
+              >
+                Reset filters
+              </button>
+            )}
           </div>
         )}
 
-        {/* Statement Action Footer */}
-        <div className="px-5 py-4 border-t border-slate-100 dark:border-white/[0.07] bg-slate-50/60 dark:bg-white/[0.02] flex flex-wrap items-center justify-between gap-3">
-          <div className="text-[12px] text-slate-500 dark:text-slate-400">
-            Filename:{' '}
-            <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
-              CrownLedger_{fileSlug}.pdf
-            </span>
-          </div>
+        {/* Bottom Reconciliation: Category Breakdown + Pre-Built Calculations Preview */}
+        {hasEntries && (
+          <div className="px-6 sm:px-8 py-6 grid grid-cols-1 md:grid-cols-2 gap-6 bg-slate-50/50 dark:bg-[#0B0E15]/60 border-t border-slate-200/70 dark:border-white/[0.07]">
+            {/* Category Breakdown */}
+            <div>
+              <h4 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 mb-3">
+                Expense Breakdown by Category
+              </h4>
+              {statement.categoryBreakdown.length > 0 ? (
+                <div className="space-y-2.5">
+                  {statement.categoryBreakdown.slice(0, 6).map((cat) => (
+                    <div key={cat.category} className="space-y-1">
+                      <div className="flex items-center justify-between text-[12.5px]">
+                        <span className="font-medium text-slate-700 dark:text-slate-200">
+                          {cat.category}{' '}
+                          <span className="text-[11px] text-slate-400">({cat.count})</span>
+                        </span>
+                        <span className="font-bold font-tabular text-slate-900 dark:text-white">
+                          {formatRupee(cat.amount)}{' '}
+                          <span className="text-[11.5px] font-normal text-slate-500">({cat.sharePct}%)</span>
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-200/80 dark:bg-white/[0.07] rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-amber-600 dark:bg-amber-400"
+                          style={{ width: `${Math.min(cat.sharePct, 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
+                  No debit expenses in this selection.
+                </p>
+              )}
+            </div>
 
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={downloadCSV}
-              disabled={filteredData.length === 0}
-              className="h-9 px-4 rounded-xl bg-white dark:bg-[#11151E] hover:bg-slate-100 dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.1] text-slate-800 dark:text-slate-100 text-[12.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
-            >
-              <LuFileSpreadsheet className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Download CSV</span>
-            </button>
-            <button
-              type="button"
-              onClick={downloadPDF}
-              disabled={filteredData.length === 0}
-              className="h-9 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[12.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
-            >
-              <LuFileText className="w-3.5 h-3.5" />
-              <span>Download PDF Statement</span>
-            </button>
+            {/* Pre-Built Calculations Summary (included as live formulas in Excel!) */}
+            <div>
+              <h4 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 mb-3">
+                Pre-Calculated Statement Metrics (Live Formulas in Excel)
+              </h4>
+              <div className="divide-y divide-slate-200/70 dark:divide-white/[0.06] border border-slate-200/80 dark:border-white/[0.07] rounded-xl bg-white dark:bg-[#11151E] text-[12.5px]">
+                <div className="px-3.5 py-2 flex justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">Average Debit Expense</span>
+                  <span className="font-bold font-tabular text-slate-900 dark:text-white">
+                    {formatRupee(statement.averageDebit)}
+                  </span>
+                </div>
+                <div className="px-3.5 py-2 flex justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">Highest Single Debit</span>
+                  <span className="font-bold font-tabular text-rose-600 dark:text-rose-400">
+                    {formatRupee(statement.largestDebit)}
+                  </span>
+                </div>
+                <div className="px-3.5 py-2 flex justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">Highest Single Credit</span>
+                  <span className="font-bold font-tabular text-emerald-600 dark:text-emerald-400">
+                    {formatRupee(statement.largestCredit)}
+                  </span>
+                </div>
+                <div className="px-3.5 py-2 flex justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">Savings Rate</span>
+                  <span className="font-bold font-tabular text-amber-600 dark:text-amber-400">
+                    {statement.savingsRate}%
+                  </span>
+                </div>
+                <div className="px-3.5 py-2 flex justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">Live Account Balance</span>
+                  <span className="font-bold font-tabular text-slate-900 dark:text-white">
+                    {formatRupee(statement.liveCurrentBalance)}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
+        )}
+
+        {/* Quiet Document Footer */}
+        <div className="px-6 sm:px-8 py-3.5 border-t border-slate-200/80 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-slate-500 dark:text-slate-400">
+          <span>
+            Export files:{' '}
+            <code className="font-mono text-slate-700 dark:text-slate-300">
+              CrownLedger_{fileSlug}.pdf
+            </code>{' '}
+            &amp;{' '}
+            <code className="font-mono text-slate-700 dark:text-slate-300">
+              CrownLedger_{fileSlug}.xlsx
+            </code>
+          </span>
+          <span>Computer-generated statement · Excel includes live SUM / AVG / MAX formulas</span>
         </div>
-      </section>
+      </article>
     </div>
   );
 };
