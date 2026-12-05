@@ -16,7 +16,8 @@ import {
   LuSun,
   LuMoon,
   LuSettings,
-  LuLandmark
+  LuLandmark,
+  LuPiggyBank
 } from 'react-icons/lu';
 import QuickAddModal from '../components/Dashboard/QuickAddModal';
 import { useTheme } from '../contexts/ThemeContext';
@@ -28,6 +29,7 @@ const NAV_ITEMS = [
   { to: '/expense/transactions', match: 'transactions', label: 'Transactions', icon: LuArrowLeftRight },
   { to: '/expense/budgets', match: 'budgets', label: 'Budgets', icon: LuPieChart },
   { to: '/expense/reports', match: 'reports', label: 'Analytics', icon: LuBarChart3 },
+  { to: '/expense/savings', match: 'savings', label: 'Savings & FD', icon: LuPiggyBank },
   { to: '/expense/savenote', match: 'savenote', label: 'Notes', icon: LuStickyNote },
   { to: '/expense/settings', match: 'settings', label: 'Settings', icon: LuSettings }
 ];
@@ -36,6 +38,7 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname;
+  const isIndependentSavingsPage = currentPath.includes('/savings');
   const { theme, toggleTheme } = useTheme();
   const {
     selectedBank,
@@ -173,7 +176,8 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
           </div>
         </div>
 
-        {/* Mobile Global Bank Switcher Strip */}
+        {/* Mobile Global Bank Switcher Strip (hidden on independent Savings & FD page) */}
+        {!isIndependentSavingsPage && (
         <div className="h-10 px-3 border-t border-slate-100 dark:border-white/[0.06] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           <button
             type="button"
@@ -211,6 +215,7 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
             );
           })}
         </div>
+        )}
       </header>
 
       {/* --- MOBILE SIDEBAR DRAWER --- */}
@@ -317,7 +322,8 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
               </div>
             </form>
 
-            {/* Global Bank-Wise Filter Selector (Applies across Overview, Analytics, Budgets, Transactions, Statements) */}
+            {/* Global Bank-Wise Filter Selector (hidden on independent Savings & FD page) */}
+            {!isIndependentSavingsPage && (
             <div
               className={`h-10 px-3 rounded-xl border flex items-center gap-2 transition-all shrink-0 ${
                 selectedBank !== 'ALL'
@@ -359,6 +365,7 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
                 </button>
               )}
             </div>
+            )}
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
@@ -402,7 +409,11 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
         </header>
 
         {/* PAGE CONTENT */}
-        <main className="w-full pt-[96px] md:pt-16 pb-28 md:pb-10 flex-1 bg-[#F4F6FA] dark:bg-[#090B10] transition-colors duration-200">
+        <main
+          className={`w-full ${
+            isIndependentSavingsPage ? 'pt-14' : 'pt-[96px]'
+          } md:pt-16 pb-28 md:pb-10 flex-1 bg-[#F4F6FA] dark:bg-[#090B10] transition-colors duration-200`}
+        >
           {children}
         </main>
       </div>
