@@ -29,8 +29,7 @@ import {
   LuLoader2
 } from 'react-icons/lu';
 
-const CARD_SURFACE =
-  'bg-white dark:bg-[#11151E] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] shadow-sm dark:shadow-none transition-colors duration-200';
+const CARD_SURFACE = 'glass-card rounded-3xl';
 
 const MONTHS = [
   { value: 'ALL', label: 'All Months' },
@@ -268,7 +267,7 @@ const Download_Transaction = () => {
             type="button"
             onClick={handleDownloadExcel}
             disabled={!hasEntries || isExportingExcel}
-            className="h-10 px-4 rounded-xl bg-white dark:bg-[#11151E] hover:bg-slate-50 dark:hover:bg-white/[0.06] border border-slate-200 dark:border-white/[0.12] text-slate-800 dark:text-slate-100 text-[13px] font-bold inline-flex items-center gap-2 shadow-sm dark:shadow-none cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-all"
+            className="h-10 px-4 rounded-full glass-subtle hover:border-emerald-400/40 text-slate-800 dark:text-slate-100 text-[13px] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-all"
           >
             {isExportingExcel ? (
               <LuLoader2 className="w-4 h-4 text-emerald-500 animate-spin" />
@@ -282,7 +281,7 @@ const Download_Transaction = () => {
             type="button"
             onClick={handleDownloadPDF}
             disabled={!hasEntries}
-            className="h-10 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-[13px] font-bold inline-flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-all"
+            className="h-10 px-5 rounded-full glass-pill-gold hover:brightness-105 text-slate-950 text-[13px] font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-all"
           >
             <LuFileText className="w-4 h-4" />
             <span>Download PDF</span>
@@ -422,7 +421,7 @@ const Download_Transaction = () => {
       {/* Editorial Statement Document Sheet Preview (mirrors PDF & Excel layout) */}
       <article
         aria-label="Account statement preview"
-        className="bg-white dark:bg-[#10141D] rounded-2xl border border-slate-200 dark:border-white/[0.09] shadow-sm dark:shadow-none overflow-hidden"
+        className="glass-card rounded-3xl overflow-hidden"
       >
         {/* Subtle burnished-gold architectural top rule */}
         <div className="h-[3px] w-full bg-amber-600/85 dark:bg-amber-400/85" />

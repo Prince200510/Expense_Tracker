@@ -29,8 +29,7 @@ import {
   LuRefreshCw
 } from 'react-icons/lu';
 
-const CARD_SURFACE =
-  'bg-white dark:bg-[#11151E] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] shadow-sm dark:shadow-none transition-colors duration-200';
+const CARD_SURFACE = 'glass-card rounded-3xl';
 
 const BANK_ONLY_LIST = BANKS.filter((b) => b.kind === 'bank');
 
@@ -497,7 +496,7 @@ const SavingsFD = () => {
           <button
             type="button"
             onClick={() => openAddModal('saving')}
-            className="h-10 px-4 rounded-xl bg-white dark:bg-[#11151E] hover:bg-slate-50 dark:hover:bg-white/[0.06] border border-slate-200 dark:border-white/[0.1] text-slate-800 dark:text-slate-100 text-[13px] font-bold inline-flex items-center gap-2 shadow-sm dark:shadow-none cursor-pointer transition-all"
+            className="h-10 px-4 rounded-full glass-subtle hover:border-emerald-400/40 text-slate-800 dark:text-slate-100 text-[13px] font-bold inline-flex items-center gap-2 cursor-pointer transition-all"
           >
             <LuPiggyBank className="w-4 h-4 text-emerald-500" />
             <span>Add Savings</span>
@@ -506,7 +505,7 @@ const SavingsFD = () => {
           <button
             type="button"
             onClick={() => openAddModal('fd')}
-            className="h-10 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[13px] font-bold inline-flex items-center gap-2 shadow-[0_6px_20px_rgba(245,158,11,0.22)] active:scale-[0.98] cursor-pointer transition-all"
+            className="h-10 px-4 rounded-full glass-pill-gold hover:brightness-105 text-slate-950 text-[13px] font-bold inline-flex items-center gap-2 active:scale-[0.98] cursor-pointer transition-all"
           >
             <LuPlus className="w-4 h-4" />
             <span>Add Fixed Deposit</span>
@@ -1054,7 +1053,7 @@ const SavingsFD = () => {
           onClick={() => setIsModalOpen(false)}
         >
           <div
-            className="bg-white dark:bg-[#11151E] w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden border border-slate-200 dark:border-white/[0.1]"
+            className="glass-modal w-full max-w-lg rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[92dvh] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}

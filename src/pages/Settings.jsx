@@ -16,8 +16,7 @@ import {
   LuUser
 } from 'react-icons/lu';
 
-const CARD_SURFACE =
-  'bg-white dark:bg-[#11151E] rounded-2xl border border-slate-200/80 dark:border-white/[0.07] shadow-sm dark:shadow-none transition-colors duration-200';
+const CARD_SURFACE = 'glass-card rounded-3xl';
 
 const Settings = () => {
   const { theme, toggleTheme } = useTheme();

@@ -30,8 +30,7 @@ import {
   LuLandmark
 } from 'react-icons/lu';
 
-const CARD_SURFACE =
-  'bg-white dark:bg-[#11151E] rounded-2xl border border-slate-200/80 dark:border-white/[0.07] shadow-sm dark:shadow-none transition-colors duration-200';
+const CARD_SURFACE = 'glass-card rounded-3xl';
 
 const MONTH_OPTIONS = [
   { value: 'ALL', label: 'All Months' },
@@ -293,7 +292,7 @@ const Transactions = () => {
         <div className="flex items-center gap-2.5">
           <Link
             to="/expense/download"
-            className="h-10 px-4 bg-white dark:bg-[#11151E] border border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15] text-slate-700 dark:text-slate-200 rounded-xl text-[13px] font-semibold flex items-center gap-2 shadow-sm dark:shadow-none transition-all"
+            className="h-10 px-4 glass-subtle hover:border-amber-400/40 text-slate-700 dark:text-slate-200 rounded-full text-[13px] font-semibold flex items-center gap-2 transition-all"
           >
             <LuDownload className="w-4 h-4 text-slate-500 dark:text-slate-400" />
             <span>Export</span>
@@ -306,7 +305,7 @@ const Transactions = () => {
               setModalInitialType(null);
               setIsAddModalOpen(true);
             }}
-            className="h-10 px-4 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 rounded-xl text-[13px] font-bold flex items-center gap-2 shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+            className="h-10 px-4 glass-pill-gold hover:brightness-105 text-slate-950 rounded-full text-[13px] font-bold flex items-center gap-2 active:scale-[0.98] transition-all cursor-pointer"
           >
             <LuPlus className="w-4 h-4" />
             <span>Add Transaction</span>
@@ -379,8 +378,8 @@ const Transactions = () => {
           }}
           className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-[12.5px] border transition-all cursor-pointer shrink-0 ${
             selectedAccount === 'ALL'
-              ? 'bg-amber-500/15 border-amber-500/50 dark:border-amber-400/50 text-slate-900 dark:text-white font-semibold'
-              : 'bg-white dark:bg-[#11151E] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.15]'
+              ? 'glass-active-amber border text-slate-900 dark:text-white font-semibold'
+              : 'glass-subtle text-slate-600 dark:text-slate-300 hover:border-amber-400/40'
           }`}
         >
           <LuLandmark className={`w-3.5 h-3.5 ${selectedAccount === 'ALL' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}`} />
@@ -403,8 +402,8 @@ const Transactions = () => {
               }}
               className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-[12.5px] border transition-all cursor-pointer shrink-0 ${
                 isSelected
-                  ? 'bg-amber-500/15 border-amber-500/50 dark:border-amber-400/50 text-slate-900 dark:text-white font-semibold'
-                  : 'bg-white dark:bg-[#11151E] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.15]'
+                  ? 'glass-active-amber border text-slate-900 dark:text-white font-semibold'
+                  : 'glass-subtle text-slate-600 dark:text-slate-300 hover:border-amber-400/40'
               }`}
             >
               <span className="w-4 h-4 rounded-full bg-white overflow-hidden border border-slate-200 dark:border-white/10 shrink-0">
@@ -771,7 +770,7 @@ const Transactions = () => {
       {/* Quick Recategorize Modal */}
       {recatTx && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setRecatTx(null)}>
-          <div className="bg-white dark:bg-[#11151E] w-full max-w-sm rounded-3xl shadow-2xl border border-slate-200 dark:border-white/[0.1] p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+          <div className="glass-modal w-full max-w-sm rounded-3xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-[15px] font-bold text-slate-900 dark:text-white">Recategorize</h3>
@@ -807,7 +806,7 @@ const Transactions = () => {
       {/* Correction Audit History Modal */}
       {historyTx && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setHistoryTx(null)}>
-          <div className="bg-white dark:bg-[#11151E] w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 dark:border-white/[0.1] overflow-hidden max-h-[82vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+          <div className="glass-modal w-full max-w-md rounded-3xl overflow-hidden max-h-[82vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="px-5 py-4 border-b border-slate-100 dark:border-white/[0.07] flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <LuHistory className="w-4 h-4 text-amber-500" />

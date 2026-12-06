@@ -2,8 +2,7 @@ import React from 'react';
 
 const BAR_HEIGHTS = [38, 62, 48, 76, 55, 68];
 
-const SURFACE =
-  'bg-white dark:bg-[#11151E] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] shadow-sm dark:shadow-none';
+const SURFACE = 'glass-card rounded-3xl';
 
 const DashboardSkeleton = () => {
   return (
@@ -101,7 +100,7 @@ const DashboardSkeleton = () => {
       </div>
 
       {/* MOBILE SKELETON */}
-      <div className="md:hidden flex flex-col w-full min-h-screen bg-[#F4F6FA] dark:bg-[#090B10] px-4 pt-4 pb-28 space-y-4">
+      <div className="md:hidden flex flex-col w-full min-h-screen bg-transparent px-4 pt-4 pb-28 space-y-4">
         <div className="flex items-center justify-between">
           <div className="h-6 w-36 rounded skeleton-shimmer" />
           <div className="h-9 w-28 rounded-xl skeleton-shimmer" />

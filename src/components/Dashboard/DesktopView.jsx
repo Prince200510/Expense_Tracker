@@ -39,8 +39,7 @@ const QUICK_CATEGORIES = [
   'Refund / Cashback', 'Other'
 ];
 
-const SURFACE =
-  'bg-white dark:bg-[#11151E] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] shadow-sm dark:shadow-none';
+const SURFACE = 'glass-card rounded-3xl';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#11151E]';
@@ -304,7 +303,7 @@ const DesktopView = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <label className={`flex items-center bg-white dark:bg-[#11151E] border border-slate-200/90 dark:border-white/[0.1] hover:border-slate-300 dark:hover:border-white/[0.2] rounded-xl px-3 h-9 shadow-sm dark:shadow-none transition-colors cursor-pointer ${FOCUS_RING}`}>
+          <label className={`flex items-center glass-subtle hover:border-amber-400/40 rounded-full px-3.5 h-9 transition-colors cursor-pointer ${FOCUS_RING}`}>
             <LuCalendar className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 mr-2 shrink-0" />
             <input
               type="month"
@@ -323,7 +322,7 @@ const DesktopView = ({
 
           <Link
             to="/expense/download"
-            className={`h-9 px-3.5 bg-white dark:bg-[#11151E] border border-slate-200/90 dark:border-white/[0.1] hover:border-slate-300 dark:hover:border-white/[0.2] text-slate-700 dark:text-slate-200 rounded-xl text-[13px] font-semibold flex items-center gap-1.5 shadow-sm dark:shadow-none transition-colors ${FOCUS_RING}`}
+            className={`h-9 px-4 glass-subtle hover:border-amber-400/40 text-slate-700 dark:text-slate-200 rounded-full text-[13px] font-semibold flex items-center gap-1.5 transition-colors ${FOCUS_RING}`}
           >
             <LuDownload className="w-3.5 h-3.5 text-slate-500 dark:text-slate-300" />
             <span>Export</span>
@@ -1029,7 +1028,7 @@ const DesktopView = ({
           onClick={() => setIsBudgetModalOpen(false)}
         >
           <div
-            className="bg-white dark:bg-[#11151E] w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200 dark:border-white/[0.1]"
+            className="glass-modal w-full max-w-md rounded-3xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-5 border-b border-slate-100 dark:border-white/[0.07] flex items-center justify-between">

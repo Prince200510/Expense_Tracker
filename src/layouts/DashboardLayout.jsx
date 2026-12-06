@@ -72,29 +72,56 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
   };
 
   return (
-    <div className="bg-[#F4F6FA] dark:bg-[#090B10] text-slate-900 dark:text-slate-100 antialiased flex min-h-screen transition-colors duration-200">
-      {/* --- DESKTOP SIDEBAR --- */}
-      <aside className="hidden md:flex fixed left-0 top-0 h-screen w-64 bg-white dark:bg-[#0D1017] border-r border-slate-200/80 dark:border-white/[0.06] z-50 flex-col justify-between select-none transition-colors duration-200">
+    <div className="relative bg-[#EEF2F8] dark:bg-[#070A12] text-slate-900 dark:text-slate-100 antialiased flex min-h-screen transition-colors duration-300 overflow-x-hidden">
+      {/* --- LIQUID GLASS AMBIENT BACKDROP CANVAS (Exact CrownLedger Palette) --- */}
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+        {/* Light Mode Frosted Ambient Orbs (Alabaster, Cool Slate, Soft Champagne Gold) */}
+        <div
+          className="dark:hidden absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(ellipse 60% 50% at 12% 10%, rgba(245, 158, 11, 0.16), transparent 62%), radial-gradient(ellipse 55% 55% at 88% 18%, rgba(100, 116, 139, 0.22), transparent 64%), radial-gradient(ellipse 55% 50% at 78% 84%, rgba(30, 58, 138, 0.14), transparent 62%), radial-gradient(ellipse 50% 45% at 16% 86%, rgba(16, 185, 129, 0.10), transparent 62%), linear-gradient(155deg, #EDF1F8 0%, #F5F7FC 48%, #E6ECF5 100%)'
+          }}
+        />
+        <div className="dark:hidden absolute -top-24 -left-16 w-[380px] h-[380px] rounded-full bg-amber-400/20 blur-[90px]" />
+        <div className="dark:hidden absolute top-1/3 -right-24 w-[420px] h-[420px] rounded-full bg-slate-400/25 blur-[100px]" />
+        <div className="dark:hidden absolute -bottom-24 left-1/3 w-[360px] h-[360px] rounded-full bg-sky-300/20 blur-[95px]" />
+
+        {/* Dark Mode Liquid Obsidian Orbs (Deep Midnight Navy + Restrained Champagne Gold) */}
+        <div
+          className="hidden dark:block absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(ellipse 65% 55% at 14% 12%, rgba(245, 158, 11, 0.15), transparent 62%), radial-gradient(ellipse 65% 60% at 88% 16%, rgba(30, 58, 138, 0.34), transparent 66%), radial-gradient(ellipse 55% 55% at 82% 85%, rgba(245, 158, 11, 0.10), transparent 62%), radial-gradient(ellipse 55% 50% at 18% 84%, rgba(14, 165, 233, 0.14), transparent 64%), linear-gradient(160deg, #060911 0%, #0C1222 50%, #070A12 100%)'
+          }}
+        />
+        <div className="hidden dark:block absolute -top-28 -left-20 w-[420px] h-[420px] rounded-full bg-amber-500/12 blur-[110px]" />
+        <div className="hidden dark:block absolute top-1/4 -right-24 w-[460px] h-[460px] rounded-full bg-blue-900/30 blur-[120px]" />
+        <div className="hidden dark:block absolute -bottom-28 left-1/3 w-[400px] h-[400px] rounded-full bg-sky-500/10 blur-[110px]" />
+      </div>
+
+      {/* --- DESKTOP SIDEBAR (LIQUID GLASS) --- */}
+      <aside className="hidden md:flex fixed left-0 top-0 h-screen w-64 glass-chrome border-r z-50 flex-col justify-between select-none transition-colors duration-200">
         <div className="flex flex-col flex-1 overflow-y-auto">
           {/* Brand Header */}
-          <div className="h-16 px-6 flex items-center gap-3 border-b border-slate-100 dark:border-white/[0.06]">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/10 dark:bg-amber-400/15 border border-amber-500/25 dark:border-amber-400/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+          <div className="h-16 px-6 flex items-center gap-3 border-b border-slate-200/50 dark:border-white/[0.07]">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 dark:bg-amber-400/15 border border-amber-500/30 dark:border-amber-400/30 text-amber-600 dark:text-amber-400 flex items-center justify-center shadow-[0_0_20px_rgba(245,158,11,0.18)]">
               <LuCrown className="w-[18px] h-[18px]" />
             </div>
             <div className="flex flex-col min-w-0">
               <span className="text-[15px] font-bold text-slate-900 dark:text-white tracking-tight leading-none">
                 Crown<span className="text-amber-600 dark:text-amber-400">Ledger</span>
               </span>
-              <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 mt-1">Private Wealth</span>
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1">Private Wealth</span>
             </div>
           </div>
 
           {/* Primary Navigation */}
           <div className="px-3.5 py-6">
-            <span className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 block mb-3">
+            <span className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-500/80 dark:text-slate-400/80 block mb-3">
               Navigation
             </span>
-            <nav className="space-y-1">
+            <nav className="space-y-1.5">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const isActive = currentPath.includes(item.match);
@@ -102,13 +129,13 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
                   <Link
                     key={item.to}
                     to={item.to}
-                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] font-medium transition-all duration-150 ${
+                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-[13.5px] font-semibold transition-all duration-200 ${
                       isActive
-                        ? 'bg-slate-900 dark:bg-white/[0.08] text-white border border-slate-900 dark:border-white/[0.08] shadow-sm'
-                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
+                        ? 'glass-active-amber text-slate-900 dark:text-amber-300 border'
+                        : 'text-slate-600 dark:text-slate-300/80 hover:bg-white/50 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white border border-transparent'
                     }`}
                   >
-                    <Icon className={`w-[17px] h-[17px] ${isActive ? 'text-amber-400' : 'text-slate-400 dark:text-slate-500'}`} />
+                    <Icon className={`w-[17px] h-[17px] ${isActive ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'}`} />
                     <span>{item.label}</span>
                   </Link>
                 );
@@ -118,10 +145,10 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
         </div>
 
         {/* Bottom User Status Card */}
-        <div className="p-4 border-t border-slate-100 dark:border-white/[0.06]">
-          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#11151E] border border-slate-200/70 dark:border-white/[0.06] flex items-center justify-between">
+        <div className="p-4 border-t border-slate-200/50 dark:border-white/[0.07]">
+          <div className="p-3 rounded-2xl glass-subtle flex items-center justify-between">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 text-xs font-extrabold flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-full glass-pill-gold text-slate-950 text-xs font-extrabold flex items-center justify-center shrink-0">
                 {userInitial}
               </div>
               <div className="min-w-0">
@@ -137,13 +164,13 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
         </div>
       </aside>
 
-      {/* --- MOBILE HEADER --- */}
-      <header className="md:hidden fixed top-0 w-full z-[70] pt-safe bg-white/85 dark:bg-[#090B10]/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.06]">
+      {/* --- MOBILE HEADER (LIQUID GLASS) --- */}
+      <header className="md:hidden fixed top-0 w-full z-[70] pt-safe glass-chrome border-b">
         <div className="h-14 px-4 flex items-center justify-between">
           <button
             type="button"
             onClick={() => setIsMobileDrawerOpen(true)}
-            className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 flex items-center justify-center active:scale-95 transition-transform"
+            className="w-9 h-9 rounded-full glass-subtle text-slate-700 dark:text-slate-200 flex items-center justify-center active:scale-95 transition-transform"
             aria-label="Open Menu"
           >
             <LuMenu className="w-4 h-4" />
@@ -160,7 +187,7 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
             <button
               type="button"
               onClick={toggleTheme}
-              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08] text-slate-700 dark:text-amber-400 flex items-center justify-center active:scale-95 transition-transform"
+              className="w-9 h-9 rounded-full glass-subtle text-slate-700 dark:text-amber-400 flex items-center justify-center active:scale-95 transition-transform"
               aria-label="Toggle Theme"
             >
               {theme === 'dark' ? <LuSun className="w-4 h-4" /> : <LuMoon className="w-4 h-4" />}
@@ -168,7 +195,7 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
             <button
               type="button"
               onClick={handleLogout}
-              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 flex items-center justify-center active:scale-95 transition-transform"
+              className="w-9 h-9 rounded-full glass-subtle text-slate-600 dark:text-slate-300 flex items-center justify-center active:scale-95 transition-transform"
               aria-label="Sign Out"
             >
               <LuLogOut className="w-4 h-4" />
@@ -227,7 +254,7 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
           onClick={() => setIsMobileDrawerOpen(false)}
         />
         <div
-          className={`absolute top-0 left-0 h-full w-72 bg-white dark:bg-[#0D1017] border-r border-slate-200 dark:border-white/[0.08] shadow-2xl transition-transform duration-300 ease-out flex flex-col ${
+          className={`absolute top-0 left-0 h-full w-72 glass-modal border-r transition-transform duration-300 ease-out flex flex-col ${
             isMobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
@@ -305,19 +332,19 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
       </div>
 
       {/* --- MAIN CONTENT AREA --- */}
-      <div className="md:pl-64 flex flex-col min-h-screen w-full min-w-0">
-        {/* DESKTOP TOP HEADER */}
-        <header className="hidden md:flex fixed top-0 left-64 right-0 h-16 bg-white/85 dark:bg-[#090B10]/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.06] z-40 items-center justify-between px-8 gap-4 transition-colors duration-200">
+      <div className="md:pl-64 flex flex-col min-h-screen w-full min-w-0 relative z-10">
+        {/* DESKTOP TOP HEADER (LIQUID GLASS) */}
+        <header className="hidden md:flex fixed top-0 left-64 right-0 h-16 glass-chrome border-b z-40 items-center justify-between px-8 gap-4 transition-colors duration-200">
           <div className="flex items-center gap-3 flex-1 min-w-0">
             <form onSubmit={handleSearchSubmit} className="flex items-center flex-1 max-w-xs lg:max-w-sm">
               <div className="relative w-full">
-                <LuSearch className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                <LuSearch className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-400" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search transactions, merchants..."
-                  className="w-full h-10 pl-10 pr-4 bg-slate-100/80 dark:bg-[#11151E] hover:bg-slate-100 dark:hover:bg-[#151A25] focus:bg-white dark:focus:bg-[#151A25] border border-slate-200/70 dark:border-white/[0.07] focus:border-amber-500/50 dark:focus:border-amber-400/40 rounded-xl text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none transition-all"
+                  className="w-full h-10 pl-10 pr-4 glass-subtle rounded-full text-[13px] text-slate-900 dark:text-white placeholder:text-slate-500/80 dark:placeholder:text-slate-400 focus:outline-none focus:border-amber-500/60 dark:focus:border-amber-400/50 transition-all"
                 />
               </div>
             </form>
@@ -325,10 +352,10 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
             {/* Global Bank-Wise Filter Selector (hidden on independent Savings & FD page) */}
             {!isIndependentSavingsPage && (
             <div
-              className={`h-10 px-3 rounded-xl border flex items-center gap-2 transition-all shrink-0 ${
+              className={`h-10 px-3.5 rounded-full border flex items-center gap-2 transition-all shrink-0 ${
                 selectedBank !== 'ALL'
-                  ? 'bg-amber-500/10 dark:bg-amber-400/10 border-amber-500/50 dark:border-amber-400/45'
-                  : 'bg-slate-100/80 dark:bg-[#11151E] border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.16]'
+                  ? 'glass-active-amber'
+                  : 'glass-subtle hover:border-amber-400/40'
               }`}
             >
               {selectedBankObj ? (
@@ -372,7 +399,7 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
             <button
               type="button"
               onClick={toggleTheme}
-              className="h-10 px-3 bg-slate-100 hover:bg-slate-200/80 dark:bg-[#11151E] dark:hover:bg-[#171C28] border border-slate-200/80 dark:border-white/[0.07] text-slate-700 dark:text-slate-200 rounded-xl flex items-center gap-2 text-[12.5px] font-semibold transition-all cursor-pointer"
+              className="h-10 px-3.5 glass-subtle hover:border-amber-400/40 text-slate-700 dark:text-slate-200 rounded-full flex items-center gap-2 text-[12.5px] font-semibold transition-all cursor-pointer"
               title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
               {theme === 'dark' ? (
@@ -391,7 +418,7 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
             <button
               type="button"
               onClick={() => setIsQuickAddOpen(true)}
-              className="h-10 px-4 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 rounded-xl flex items-center gap-2 text-[13px] font-bold shadow-sm active:scale-[0.98] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#090B10]"
+              className="h-10 px-4 glass-pill-gold hover:brightness-105 text-slate-950 rounded-full flex items-center gap-2 text-[13px] font-bold active:scale-[0.98] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
             >
               <LuPlus className="w-4 h-4" />
               <span>Add transaction</span>
@@ -400,7 +427,7 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
             <button
               type="button"
               onClick={handleLogout}
-              className="w-10 h-10 bg-slate-100 hover:bg-rose-50 dark:bg-[#11151E] dark:hover:bg-rose-500/15 border border-slate-200/80 dark:border-white/[0.07] hover:border-rose-300 dark:hover:border-rose-500/30 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-xl flex items-center justify-center transition-colors cursor-pointer"
+              className="w-10 h-10 glass-subtle hover:border-rose-400/50 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-full flex items-center justify-center transition-colors cursor-pointer"
               title="Sign Out"
             >
               <LuLogOut className="w-[17px] h-[17px]" />
@@ -408,38 +435,42 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
           </div>
         </header>
 
-        {/* PAGE CONTENT */}
+        {/* PAGE CONTENT (TRANSPARENT SO LIQUID BACKDROP REFRACTS THROUGH GLASS CARDS) */}
         <main
           className={`w-full ${
             isIndependentSavingsPage ? 'pt-14' : 'pt-[96px]'
-          } md:pt-16 pb-28 md:pb-10 flex-1 bg-[#F4F6FA] dark:bg-[#090B10] transition-colors duration-200`}
+          } md:pt-16 pb-28 md:pb-10 flex-1 bg-transparent transition-colors duration-200`}
         >
           {children}
         </main>
       </div>
 
-      {/* --- MOBILE BOTTOM NAV --- */}
+      {/* --- MOBILE FLOATING LIQUID GLASS DOCK --- */}
       <nav className="md:hidden fixed bottom-0 left-0 w-full z-[70] pb-safe pointer-events-none">
         <div className="px-4 pb-4 pt-2 pointer-events-auto">
-          <div className="bg-white/95 dark:bg-[#11151E]/95 backdrop-blur-xl rounded-3xl shadow-[0_12px_36px_rgba(15,23,42,0.14)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.55)] border border-slate-200/80 dark:border-white/[0.08] flex justify-between items-center h-[66px] px-2 relative">
+          <div className="glass-dock rounded-full flex justify-between items-center h-[66px] px-2.5 relative">
             <div className="flex flex-1 justify-evenly items-center pr-8">
               <Link
                 to="/expense/main"
-                className={`flex flex-col items-center justify-center gap-1 min-w-[52px] transition-colors ${
-                  currentPath.includes('main') ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'
+                className={`flex flex-col items-center justify-center gap-0.5 w-[58px] h-[48px] rounded-full transition-all ${
+                  currentPath.includes('main')
+                    ? 'glass-active-amber border text-amber-700 dark:text-amber-300'
+                    : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
-                <LuLayoutDashboard className="w-5 h-5" />
-                <span className="text-[10px] font-semibold">Home</span>
+                <LuLayoutDashboard className="w-[19px] h-[19px]" />
+                <span className="text-[10px] font-bold">Home</span>
               </Link>
               <Link
                 to="/expense/reports"
-                className={`flex flex-col items-center justify-center gap-1 min-w-[52px] transition-colors ${
-                  currentPath.includes('reports') ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'
+                className={`flex flex-col items-center justify-center gap-0.5 w-[58px] h-[48px] rounded-full transition-all ${
+                  currentPath.includes('reports')
+                    ? 'glass-active-amber border text-amber-700 dark:text-amber-300'
+                    : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
-                <LuBarChart3 className="w-5 h-5" />
-                <span className="text-[10px] font-semibold">Analytics</span>
+                <LuBarChart3 className="w-[19px] h-[19px]" />
+                <span className="text-[10px] font-bold">Analytics</span>
               </Link>
             </div>
 
@@ -447,7 +478,7 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
               <button
                 type="button"
                 onClick={() => setIsQuickAddOpen(true)}
-                className="w-[52px] h-[52px] rounded-full bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center shadow-[0_8px_24px_rgba(245,158,11,0.35)] active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#11151E]"
+                className="w-[54px] h-[54px] rounded-full glass-pill-gold text-slate-950 flex items-center justify-center active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                 aria-label="Add transaction"
               >
                 <LuPlus className="w-6 h-6" />
@@ -457,21 +488,25 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
             <div className="flex flex-1 justify-evenly items-center pl-8">
               <Link
                 to="/expense/budgets"
-                className={`flex flex-col items-center justify-center gap-1 min-w-[52px] transition-colors ${
-                  currentPath.includes('budgets') ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'
+                className={`flex flex-col items-center justify-center gap-0.5 w-[58px] h-[48px] rounded-full transition-all ${
+                  currentPath.includes('budgets')
+                    ? 'glass-active-amber border text-amber-700 dark:text-amber-300'
+                    : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
-                <LuPieChart className="w-5 h-5" />
-                <span className="text-[10px] font-semibold">Budgets</span>
+                <LuPieChart className="w-[19px] h-[19px]" />
+                <span className="text-[10px] font-bold">Budgets</span>
               </Link>
               <Link
                 to="/expense/transactions"
-                className={`flex flex-col items-center justify-center gap-1 min-w-[52px] transition-colors ${
-                  currentPath.includes('transactions') ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'
+                className={`flex flex-col items-center justify-center gap-0.5 w-[58px] h-[48px] rounded-full transition-all ${
+                  currentPath.includes('transactions')
+                    ? 'glass-active-amber border text-amber-700 dark:text-amber-300'
+                    : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
-                <LuArrowLeftRight className="w-5 h-5" />
-                <span className="text-[10px] font-semibold">Activity</span>
+                <LuArrowLeftRight className="w-[19px] h-[19px]" />
+                <span className="text-[10px] font-bold">Activity</span>
               </Link>
             </div>
           </div>

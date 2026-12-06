@@ -156,7 +156,7 @@ const ComboboxField = ({
             style={menuStyle}
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-[#151A25] rounded-2xl border border-slate-200 dark:border-white/[0.14] shadow-2xl overflow-hidden"
+            className="glass-modal rounded-2xl overflow-hidden"
           >
             {/* Search Input with Icon */}
             <div className="flex items-center gap-2 px-3 py-2.5 border-b border-slate-100 dark:border-white/[0.08]">

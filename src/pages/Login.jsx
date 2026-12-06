@@ -180,8 +180,8 @@ const Login = ({ setIsAuthenticated }) => {
 
           {/* Clean Feature Pillars */}
           <div className="grid grid-cols-3 gap-3.5 pt-2">
-            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.07]">
-              <div className="w-8 h-8 rounded-xl bg-amber-400/10 border border-amber-400/20 text-amber-400 flex items-center justify-center mb-3">
+            <div className="p-4 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+              <div className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/25 text-amber-400 flex items-center justify-center mb-3">
                 <LuWallet className="w-4 h-4" />
               </div>
               <div className="text-[13px] font-semibold text-white">Multi-account</div>
@@ -190,8 +190,8 @@ const Login = ({ setIsAuthenticated }) => {
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.07]">
-              <div className="w-8 h-8 rounded-xl bg-amber-400/10 border border-amber-400/20 text-amber-400 flex items-center justify-center mb-3">
+            <div className="p-4 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+              <div className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/25 text-amber-400 flex items-center justify-center mb-3">
                 <LuArrowLeftRight className="w-4 h-4" />
               </div>
               <div className="text-[13px] font-semibold text-white">True transfers</div>
@@ -200,8 +200,8 @@ const Login = ({ setIsAuthenticated }) => {
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.07]">
-              <div className="w-8 h-8 rounded-xl bg-amber-400/10 border border-amber-400/20 text-amber-400 flex items-center justify-center mb-3">
+            <div className="p-4 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+              <div className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/25 text-amber-400 flex items-center justify-center mb-3">
                 <LuPieChart className="w-4 h-4" />
               </div>
               <div className="text-[13px] font-semibold text-white">Budget pace</div>
@@ -224,7 +224,7 @@ const Login = ({ setIsAuthenticated }) => {
 
       {/* RIGHT LOGIN CARD PANEL */}
       <div className="w-full lg:w-[46%] flex-1 flex items-center justify-center p-5 sm:p-10 relative z-10">
-        <div className="w-full max-w-[420px] bg-[#11151E]/90 backdrop-blur-xl border border-white/[0.09] p-7 sm:p-9 rounded-3xl shadow-[0_24px_80px_rgba(0,0,0,0.6)]">
+        <div className="w-full max-w-[420px] bg-gradient-to-br from-[#192236]/70 via-[#11151E]/60 to-[#0C101A]/75 backdrop-blur-2xl border border-white/[0.14] p-7 sm:p-9 rounded-3xl shadow-[0_28px_80px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,255,255,0.2)]">
           {/* Mobile Brand Header */}
           <div className="lg:hidden flex items-center gap-2.5 mb-7">
             <div className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 text-amber-400 flex items-center justify-center">

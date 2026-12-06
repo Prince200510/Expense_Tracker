@@ -39,8 +39,7 @@ const QUICK_CATEGORIES = [
   'Refund / Cashback', 'Other'
 ];
 
-const SURFACE =
-  'bg-white dark:bg-[#11151E] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] shadow-sm dark:shadow-none';
+const SURFACE = 'glass-card rounded-3xl';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400';
@@ -247,7 +246,7 @@ const MobileView = ({
   };
 
   return (
-    <div className="flex flex-col w-full min-h-screen bg-[#F4F6FA] dark:bg-[#090B10] px-4 pt-4 pb-28 space-y-4 md:hidden transition-colors duration-200">
+    <div className="flex flex-col w-full min-h-screen bg-transparent px-4 pt-4 pb-28 space-y-4 md:hidden transition-colors duration-200">
       {/* 1. HEADER & SELECTED MONTH */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-baseline gap-2 min-w-0">
@@ -258,7 +257,7 @@ const MobileView = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <label className="flex items-center gap-1.5 px-2.5 h-9 rounded-xl bg-white dark:bg-[#11151E] border border-slate-200/90 dark:border-white/[0.1] shadow-sm dark:shadow-none">
+          <label className="flex items-center gap-1.5 px-3 h-9 rounded-full glass-subtle">
             <LuCalendar className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
             <input
               type="month"
@@ -277,7 +276,7 @@ const MobileView = ({
 
           <Link
             to="/expense/download"
-            className={`w-9 h-9 rounded-xl bg-white dark:bg-[#11151E] border border-slate-200/90 dark:border-white/[0.1] text-slate-600 dark:text-slate-200 flex items-center justify-center shadow-sm dark:shadow-none ${FOCUS_RING}`}
+            className={`w-9 h-9 rounded-full glass-subtle text-slate-600 dark:text-slate-200 flex items-center justify-center ${FOCUS_RING}`}
             aria-label="Export statement"
           >
             <LuDownload className="w-4 h-4" />
@@ -803,7 +802,7 @@ const MobileView = ({
       {/* EDIT BUDGET MODAL */}
       {isBudgetModalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setIsBudgetModalOpen(false)}>
-          <div className="bg-white dark:bg-[#11151E] w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden border border-slate-200 dark:border-white/[0.1]" onClick={(e) => e.stopPropagation()}>
+          <div className="glass-modal w-full max-w-sm rounded-3xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className="px-5 py-4 border-b border-slate-100 dark:border-white/[0.07] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">

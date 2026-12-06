@@ -22,8 +22,7 @@ import {
   LuLandmark
 } from 'react-icons/lu';
 
-const CARD_SURFACE =
-  'bg-white dark:bg-[#11151E] rounded-2xl border border-slate-200/80 dark:border-white/[0.07] shadow-sm dark:shadow-none transition-colors duration-200';
+const CARD_SURFACE = 'glass-card rounded-3xl';
 
 const SEGMENT_COLORS = ['bg-amber-400', 'bg-emerald-400', 'bg-indigo-500', 'bg-rose-500', 'bg-sky-400', 'bg-purple-500'];
 
@@ -396,8 +395,8 @@ const Budgets = () => {
           onClick={() => setSelectedBank('ALL')}
           className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
             selectedBank === 'ALL'
-              ? 'bg-amber-500/10 dark:bg-amber-400/10 border-amber-500 dark:border-amber-400 shadow-sm'
-              : 'bg-white dark:bg-[#11151E] border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/[0.16]'
+              ? 'glass-active-amber border'
+              : 'glass-card hover:border-amber-400/40'
           }`}
         >
           <div className="flex items-center justify-between gap-1.5 mb-1.5">
@@ -423,8 +422,8 @@ const Budgets = () => {
               onClick={() => setSelectedBank(isSel ? 'ALL' : b.id)}
               className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
                 isSel
-                  ? 'bg-amber-500/10 dark:bg-amber-400/10 border-amber-500 dark:border-amber-400 shadow-sm'
-                  : 'bg-white dark:bg-[#11151E] border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/[0.16]'
+                  ? 'glass-active-amber border'
+                  : 'glass-card hover:border-amber-400/40'
               }`}
             >
               <div className="flex items-center justify-between gap-1.5 mb-1.5">
@@ -645,7 +644,7 @@ const Budgets = () => {
       {/* Manage Category Budgets Modal */}
       {isBudgetModalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-[#11151E] w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200 dark:border-white/[0.1] flex flex-col max-h-[88vh]">
+          <div className="glass-modal w-full max-w-md rounded-3xl overflow-hidden flex flex-col max-h-[88vh]">
             <div className="px-6 py-5 border-b border-slate-100 dark:border-white/[0.07] flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-amber-500/10 dark:bg-amber-400/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
@@ -737,7 +736,7 @@ const Budgets = () => {
       {/* Edit Monthly Cap Modal */}
       {isCapModalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-[#11151E] w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden border border-slate-200 dark:border-white/[0.1]">
+          <div className="glass-modal w-full max-w-sm rounded-3xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 dark:border-white/[0.07] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-amber-500/10 dark:bg-amber-400/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">

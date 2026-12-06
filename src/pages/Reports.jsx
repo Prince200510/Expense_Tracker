@@ -23,8 +23,7 @@ import {
   LuLandmark
 } from 'react-icons/lu';
 
-const CARD_SURFACE =
-  'bg-white dark:bg-[#11151E] rounded-2xl border border-slate-200/80 dark:border-white/[0.07] shadow-sm dark:shadow-none transition-colors duration-200';
+const CARD_SURFACE = 'glass-card rounded-3xl';
 
 const PALETTE = ['#f59e0b', '#10b981', '#6366f1', '#f43f5e', '#38bdf8', '#a855f7'];
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -505,8 +504,8 @@ const Reports = () => {
           onClick={() => setSelectedBank('ALL')}
           className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
             selectedBank === 'ALL'
-              ? 'bg-amber-500/10 dark:bg-amber-400/10 border-amber-500 dark:border-amber-400 shadow-sm'
-              : 'bg-white dark:bg-[#11151E] border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/[0.16]'
+              ? 'glass-active-amber border'
+              : 'glass-card hover:border-amber-400/40'
           }`}
         >
           <div className="flex items-center justify-between gap-1.5 mb-1.5">
@@ -530,8 +529,8 @@ const Reports = () => {
               onClick={() => setSelectedBank(isSel ? 'ALL' : b.id)}
               className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
                 isSel
-                  ? 'bg-amber-500/10 dark:bg-amber-400/10 border-amber-500 dark:border-amber-400 shadow-sm'
-                  : 'bg-white dark:bg-[#11151E] border-slate-200/80 dark:border-white/[0.07] hover:border-slate-300 dark:hover:border-white/[0.16]'
+                  ? 'glass-active-amber border'
+                  : 'glass-card hover:border-amber-400/40'
               }`}
             >
               <div className="flex items-center justify-between gap-1.5 mb-1.5">
@@ -1189,7 +1188,7 @@ const Reports = () => {
           onClick={() => setDrilldown(null)}
         >
           <div
-            className="bg-white dark:bg-[#11151E] w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 dark:border-white/[0.1] overflow-hidden max-h-[82vh] flex flex-col"
+            className="glass-modal w-full max-w-lg rounded-3xl overflow-hidden max-h-[82vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 border-b border-slate-100 dark:border-white/[0.07] flex items-center justify-between">

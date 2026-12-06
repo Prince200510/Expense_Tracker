@@ -299,7 +299,7 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType, defaultBankId = '
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-[#11151E] w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden border border-slate-200 dark:border-white/[0.1]"
+        className="glass-modal w-full max-w-md rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[92dvh] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Compact Sticky Header */}

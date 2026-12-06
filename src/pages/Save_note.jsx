@@ -213,7 +213,7 @@ const Save_note = () => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search notes..."
-            className="w-full h-10 pl-10 pr-4 bg-white dark:bg-[#11151E] border border-slate-200/90 dark:border-white/[0.08] rounded-xl text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 dark:focus:border-amber-400/50 shadow-sm dark:shadow-none"
+            className="w-full h-10 pl-10 pr-4 glass-subtle rounded-full text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 dark:focus:border-amber-400/50"
           />
         </div>
       </div>
@@ -221,7 +221,7 @@ const Save_note = () => {
       {/* Composer */}
       <form
         onSubmit={handleSave}
-        className={`max-w-2xl mx-auto bg-white dark:bg-[#11151E] rounded-2xl border ${getAccentObj(accent).border} shadow-sm dark:shadow-none overflow-hidden transition-colors`}
+        className={`max-w-2xl mx-auto glass-card rounded-3xl border ${getAccentObj(accent).border} overflow-hidden transition-colors`}
       >
         <div className="p-5 space-y-2.5">
           <input
@@ -275,7 +275,7 @@ const Save_note = () => {
               <div
                 key={noteItem.id}
                 onClick={() => openModal(noteItem)}
-                className={`bg-white dark:bg-[#11151E] rounded-2xl border ${acc.border} p-5 shadow-sm dark:shadow-none hover:border-amber-400/50 transition-all cursor-pointer group flex flex-col justify-between min-h-[168px]`}
+                className={`glass-card rounded-3xl border ${acc.border} p-5 hover:border-amber-400/50 transition-all cursor-pointer group flex flex-col justify-between min-h-[168px]`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-2">
@@ -310,7 +310,7 @@ const Save_note = () => {
           })}
         </div>
       ) : (
-        <div className="py-16 text-center bg-white dark:bg-[#11151E] rounded-2xl border border-slate-200/80 dark:border-white/[0.07]">
+        <div className="py-16 text-center glass-card rounded-3xl">
           <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.07] text-amber-500 dark:text-amber-400 flex items-center justify-center mx-auto mb-3">
             <LuStickyNote className="w-5 h-5" />
           </div>
@@ -323,7 +323,7 @@ const Save_note = () => {
       {isModalOpen && selectedNote && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 dark:bg-black/75 backdrop-blur-sm" onClick={closeModal}>
           <div
-            className={`w-full max-w-xl bg-white dark:bg-[#11151E] rounded-3xl shadow-2xl border ${getAccentObj(editAccent).border} overflow-hidden flex flex-col max-h-[85vh]`}
+            className={`w-full max-w-xl glass-modal rounded-3xl border ${getAccentObj(editAccent).border} overflow-hidden flex flex-col max-h-[85vh]`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 border-b border-slate-100 dark:border-white/[0.07] flex items-center justify-between">
