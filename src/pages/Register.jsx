@@ -1,8 +1,16 @@
 import React, { useState } from 'react';
 import { ref, get, set } from 'firebase/database';
+import {
+  createUserWithEmailAndPassword,
+  updateProfile
+} from 'firebase/auth';
 import { Link, useNavigate } from 'react-router-dom';
-import { database } from '../services/firebase';
-import { hashPassword, sanitizeUsername } from '../utils/userDb';
+import { auth, database } from '../services/firebase';
+import {
+  sanitizeUsername,
+  migrateLegacyOwnerDataIfNeeded,
+  cacheUserSessionLocally
+} from '../utils/userDb';
 import {
   LuCrown,
   LuUser,
@@ -74,58 +82,70 @@ const Register = ({ setIsAuthenticated }) => {
     setIsLoading(true);
 
     try {
-      // Check if username or email is already registered
-      const allUsersSnap = await get(ref(database, 'Login'));
-      if (allUsersSnap.exists()) {
-        const allUsers = allUsersSnap.val();
-        if (allUsers[cleanUsername]) {
-          setErrorMessage('This username is already taken. Please choose another.');
-          setIsLoading(false);
-          return;
-        }
-        const emailExists = Object.values(allUsers).some(
-          (u) => u && u.email && String(u.email).toLowerCase() === cleanEmail
-        );
-        if (emailExists) {
-          setErrorMessage('An account with this email already exists. Try signing in.');
-          setIsLoading(false);
-          return;
-        }
+      // Check if username is already claimed
+      const unameSnap = await get(ref(database, `usernames/${cleanUsername}`));
+      if (unameSnap.exists()) {
+        setErrorMessage('This username is already taken. Please choose another.');
+        setIsLoading(false);
+        return;
       }
 
-      const newUserRecord = {
+      // Create verified Firebase Authentication account (Email/Password)
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      const firebaseUser = cred.user;
+      const uid = firebaseUser.uid;
+
+      await updateProfile(firebaseUser, { displayName: cleanName });
+
+      // If registering princemaurya8879@gmail.com, safely migrate all legacy 1001 data first
+      const migrationResult = await migrateLegacyOwnerDataIfNeeded(firebaseUser, {
+        username: cleanUsername,
+        fullName: cleanName,
+        phone: cleanPhone
+      });
+
+      const userProfileRecord = {
+        uid,
         username: cleanUsername,
         fullName: cleanName,
         email: cleanEmail,
         phone: cleanPhone,
-        passwordHash: hashPassword(password),
         createdAt: new Date().toISOString()
       };
 
-      await set(ref(database, `Login/${cleanUsername}`), newUserRecord);
-      await set(ref(database, `users_data/${cleanUsername}/dashboard_settings`), {
-        balanceOffset: 0,
-        monthlyBudgetCap: 3000
+      await set(ref(database, `users_data/${uid}/profile`), userProfileRecord);
+
+      // Initialize default dashboard_settings only if not already migrated from legacy 1001
+      if (!migrationResult.migrated) {
+        const settingsSnap = await get(ref(database, `users_data/${uid}/dashboard_settings`));
+        if (!settingsSnap.exists()) {
+          await set(ref(database, `users_data/${uid}/dashboard_settings`), {
+            balanceOffset: 0,
+            monthlyBudgetCap: 3000
+          });
+        }
+      }
+
+      // Register username -> email lookup (strictly locked to auth.uid in DB rules)
+      await set(ref(database, `usernames/${cleanUsername}`), {
+        email: cleanEmail,
+        uid
       });
 
-      const token = btoa(JSON.stringify({ user: cleanUsername, time: Date.now() }));
-      localStorage.setItem('vault_auth_token', token);
-      localStorage.setItem('vault_user', cleanUsername);
-      localStorage.setItem(
-        'vault_user_profile',
-        JSON.stringify({
-          username: cleanUsername,
-          fullName: cleanName,
-          email: cleanEmail,
-          phone: cleanPhone
-        })
-      );
-
+      cacheUserSessionLocally(firebaseUser, userProfileRecord);
       setIsAuthenticated(true);
       navigate('/expense/main');
     } catch (err) {
       console.error('Error registering account: ', err);
-      setErrorMessage('Registration failed. Please check your connection and try again.');
+      if (err?.code === 'auth/email-already-in-use') {
+        setErrorMessage('An account with this email already exists. Please sign in instead.');
+      } else if (err?.code === 'auth/weak-password') {
+        setErrorMessage('Password is too weak. Please use at least 6 characters.');
+      } else if (err?.code === 'auth/invalid-email') {
+        setErrorMessage('Please enter a valid email address.');
+      } else {
+        setErrorMessage('Registration failed. Please check your connection and try again.');
+      }
     } finally {
       setIsLoading(false);
     }

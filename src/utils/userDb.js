@@ -1,130 +1,235 @@
-import { ref } from 'firebase/database';
-import { database } from '../services/firebase';
+import { ref, get, set, update, remove } from 'firebase/database';
+import { auth, database } from '../services/firebase';
+
+export const LEGACY_OWNER_EMAIL = 'princemaurya8879@gmail.com';
+export const LEGACY_OWNER_NODE = '1001';
 
 export const sanitizeUsername = (raw = '') =>
   String(raw).trim().replace(/[.#$[\]/\s]+/g, '_');
 
+export const getCurrentUserId = () => {
+  if (auth.currentUser?.uid) return auth.currentUser.uid;
+  const cachedUid = localStorage.getItem('vault_uid');
+  if (cachedUid && cachedUid.trim()) return cachedUid.trim();
+  return '';
+};
+
 export const getCurrentUsername = () => {
   const stored = localStorage.getItem('vault_user');
   if (stored && stored.trim()) return sanitizeUsername(stored);
-
-  const token = localStorage.getItem('vault_auth_token');
-  if (token) {
-    try {
-      const decoded = JSON.parse(atob(token));
-      if (decoded?.user) return sanitizeUsername(decoded.user);
-    } catch {
-      // ignore malformed token
-    }
-  }
-  return '1001';
+  if (auth.currentUser?.displayName) return auth.currentUser.displayName;
+  if (auth.currentUser?.email) return auth.currentUser.email.split('@')[0];
+  return 'User';
 };
 
 export const getCurrentUserProfile = () => {
-  const username = getCurrentUsername();
+  const uid = getCurrentUserId();
+  const fallbackName =
+    auth.currentUser?.displayName ||
+    (auth.currentUser?.email ? auth.currentUser.email.split('@')[0] : 'User');
+  const fallbackEmail = auth.currentUser?.email || '';
+
   try {
     const raw = localStorage.getItem('vault_user_profile');
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
-        username,
-        fullName: parsed.fullName || username,
-        email: parsed.email || '',
+        uid,
+        username: parsed.username || getCurrentUsername(),
+        fullName: parsed.fullName || fallbackName,
+        email: parsed.email || fallbackEmail,
         phone: parsed.phone || ''
       };
     }
   } catch {
     // fallback
   }
+
   return {
-    username,
-    fullName: username,
-    email: '',
+    uid,
+    username: getCurrentUsername(),
+    fullName: fallbackName,
+    email: fallbackEmail,
     phone: ''
   };
 };
 
+export const cacheUserSessionLocally = (firebaseUser, profile = {}) => {
+  if (!firebaseUser?.uid) return;
+  const derivedUsername =
+    profile.username ||
+    sanitizeUsername(firebaseUser.email ? firebaseUser.email.split('@')[0] : 'user').toLowerCase();
+  const fullName = profile.fullName || firebaseUser.displayName || derivedUsername;
+  const email = profile.email || firebaseUser.email || '';
+  const phone = profile.phone || '';
+
+  localStorage.setItem('vault_uid', firebaseUser.uid);
+  localStorage.setItem('vault_user', derivedUsername);
+  localStorage.setItem(
+    'vault_user_profile',
+    JSON.stringify({
+      uid: firebaseUser.uid,
+      username: derivedUsername,
+      fullName,
+      email,
+      phone
+    })
+  );
+};
+
+export const clearLocalUserSession = () => {
+  localStorage.removeItem('vault_uid');
+  localStorage.removeItem('vault_user');
+  localStorage.removeItem('vault_user_profile');
+  localStorage.removeItem('vault_auth_token');
+};
+
 export const userDataPath = (subPath = '') => {
-  const username = getCurrentUsername();
+  const uid = getCurrentUserId();
   const cleanSub = String(subPath).replace(/^\/+/, '');
-  return cleanSub ? `users_data/${username}/${cleanSub}` : `users_data/${username}`;
+  if (!uid) {
+    return cleanSub ? `users_data/_unauthenticated/${cleanSub}` : 'users_data/_unauthenticated';
+  }
+  return cleanSub ? `users_data/${uid}/${cleanSub}` : `users_data/${uid}`;
 };
 
 export const userDataRef = (subPath = '') => ref(database, userDataPath(subPath));
 
-export const userStorageKey = (baseKey) => `${baseKey}_${getCurrentUsername()}`;
+export const userStorageKey = (baseKey) => `${baseKey}_${getCurrentUserId() || 'guest'}`;
 
-// Pure-JS deterministic SHA-256 (works reliably on HTTP LAN mobile & HTTPS)
-export const hashPassword = (message = '') => {
-  const rightRotate = (value, amount) => (value >>> amount) | (value << (32 - amount));
-  const maxWord = Math.pow(2, 32);
-  let result = '';
-  const words = [];
-  const ascii = unescape(encodeURIComponent(String(message)));
-  const asciiBitLength = ascii.length * 8;
+/**
+ * Safely transfers all legacy data from `users_data/1001` into `princemaurya8879@gmail.com`'s
+ * verified Firebase Auth UID node (`users_data/{uid}`), verifies the copied records exist,
+ * and only then cleans up `users_data/1001` and the legacy `Login` node.
+ */
+export const migrateLegacyOwnerDataIfNeeded = async (firebaseUser, extraProfile = {}) => {
+  if (!firebaseUser?.uid) return { migrated: false };
+  const email = (firebaseUser.email || '').trim().toLowerCase();
 
-  const hash = [];
-  const k = [];
-  let primeCounter = 0;
-  const isComposite = {};
-  for (let candidate = 2; primeCounter < 64; candidate++) {
-    if (!isComposite[candidate]) {
-      for (let i = 0; i < 313; i += candidate) {
-        isComposite[i] = candidate;
+  // Always cache UID immediately so userDataRef resolves to auth.uid
+  localStorage.setItem('vault_uid', firebaseUser.uid);
+
+  const uid = firebaseUser.uid;
+  const targetRef = ref(database, `users_data/${uid}`);
+
+  // 1. If this is the legacy owner account, safely transfer users_data/1001 -> users_data/{uid}
+  if (email === LEGACY_OWNER_EMAIL) {
+    try {
+      const legacySnap = await get(ref(database, `users_data/${LEGACY_OWNER_NODE}`));
+      if (legacySnap.exists()) {
+        const legacyData = legacySnap.val() || {};
+        const existingTargetSnap = await get(targetRef);
+        const existingTarget = existingTargetSnap.exists() ? existingTargetSnap.val() || {} : {};
+
+        // Non-destructive merge: never overwrite existing entries in target UID
+        const mergedPayload = {
+          ...legacyData,
+          ...existingTarget,
+          expense_data_history: {
+            ...(legacyData.expense_data_history || {}),
+            ...(existingTarget.expense_data_history || {})
+          },
+          savings_fd: {
+            ...(legacyData.savings_fd || {}),
+            ...(existingTarget.savings_fd || {})
+          },
+          budget_allocations: {
+            ...(legacyData.budget_allocations || {}),
+            ...(existingTarget.budget_allocations || {})
+          },
+          keep_note: {
+            ...(legacyData.keep_note || {}),
+            ...(existingTarget.keep_note || {})
+          },
+          dashboard_settings: {
+            ...(legacyData.dashboard_settings || {}),
+            ...(existingTarget.dashboard_settings || {})
+          },
+          profile: {
+            uid,
+            email,
+            username: extraProfile.username || existingTarget.profile?.username || 'crown_10',
+            fullName:
+              extraProfile.fullName ||
+              existingTarget.profile?.fullName ||
+              firebaseUser.displayName ||
+              'Prince Maurya',
+            phone: extraProfile.phone || existingTarget.profile?.phone || '',
+            migratedFromLegacy: LEGACY_OWNER_NODE,
+            migratedAt: new Date().toISOString()
+          }
+        };
+
+        // Remove empty objects so Firebase stays clean
+        ['expense_data_history', 'savings_fd', 'budget_allocations', 'keep_note'].forEach((k) => {
+          if (mergedPayload[k] && Object.keys(mergedPayload[k]).length === 0) {
+            delete mergedPayload[k];
+          }
+        });
+
+        await set(targetRef, mergedPayload);
+
+        // Verify copy succeeded before removing legacy 1001 node
+        const verifySnap = await get(targetRef);
+        const verifyVal = verifySnap.val() || {};
+        const legacyTxCount = legacyData.expense_data_history
+          ? Object.keys(legacyData.expense_data_history).length
+          : 0;
+        const verifiedTxCount = verifyVal.expense_data_history
+          ? Object.keys(verifyVal.expense_data_history).length
+          : 0;
+
+        if (verifySnap.exists() && verifiedTxCount >= legacyTxCount) {
+          await remove(ref(database, `users_data/${LEGACY_OWNER_NODE}`));
+          // Also remove old insecure plaintext Login/1001 node if still present
+          try {
+            await remove(ref(database, `Login/${LEGACY_OWNER_NODE}`));
+          } catch {
+            // ignore if already removed or restricted
+          }
+        }
+
+        // Save username lookup for convenience
+        const uname = sanitizeUsername(mergedPayload.profile.username).toLowerCase();
+        if (uname) {
+          try {
+            await set(ref(database, `usernames/${uname}`), { email, uid });
+          } catch {
+            // ignore if username taken
+          }
+        }
+
+        cacheUserSessionLocally(firebaseUser, mergedPayload.profile);
+        return { migrated: true, txCount: verifiedTxCount };
       }
-      hash[primeCounter] = (Math.pow(candidate, 0.5) * maxWord) | 0;
-      k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+    } catch (err) {
+      console.error('Legacy 1001 migration check error:', err);
     }
   }
 
-  let padded = ascii + '\x80';
-  while ((padded.length % 64) - 56) padded += '\x00';
-  for (let i = 0; i < padded.length; i++) {
-    const j = padded.charCodeAt(i);
-    words[i >> 2] |= j << (((3 - i) % 4) * 8);
-  }
-  words[words.length] = (asciiBitLength / maxWord) | 0;
-  words[words.length] = asciiBitLength;
-
-  for (let j = 0; j < words.length; ) {
-    const w = words.slice(j, (j += 16));
-    const oldHash = hash.slice(0);
-    for (let i = 0; i < 64; i++) {
-      const w15 = w[i - 15];
-      const w2 = w[i - 2];
-      const a = hash[0];
-      const e = hash[4];
-      const temp1 =
-        hash[7] +
-        (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) +
-        ((e & hash[5]) ^ (~e & hash[6])) +
-        k[i] +
-        (w[i] =
-          i < 16
-            ? w[i]
-            : (w[i - 16] +
-                (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) +
-                w[i - 7] +
-                (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))) |
-              0);
-      const temp2 =
-        (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) +
-        ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
-
-      hash.unshift((temp1 + temp2) | 0);
-      hash[4] = (hash[4] + temp1) | 0;
-      hash.pop();
+  // 2. Load existing profile from users_data/{uid}/profile and cache locally
+  try {
+    const profileSnap = await get(ref(database, `users_data/${uid}/profile`));
+    if (profileSnap.exists()) {
+      cacheUserSessionLocally(firebaseUser, profileSnap.val());
+    } else {
+      const defaultProfile = {
+        uid,
+        email,
+        username:
+          extraProfile.username ||
+          sanitizeUsername(email ? email.split('@')[0] : 'user').toLowerCase(),
+        fullName: extraProfile.fullName || firebaseUser.displayName || (email ? email.split('@')[0] : 'User'),
+        phone: extraProfile.phone || '',
+        createdAt: new Date().toISOString()
+      };
+      await update(ref(database, `users_data/${uid}/profile`), defaultProfile);
+      cacheUserSessionLocally(firebaseUser, defaultProfile);
     }
-    for (let i = 0; i < 8; i++) {
-      hash[i] = (hash[i] + oldHash[i]) | 0;
-    }
+  } catch (err) {
+    console.error('Profile sync error:', err);
+    cacheUserSessionLocally(firebaseUser, extraProfile);
   }
 
-  for (let i = 0; i < 8; i++) {
-    for (let j = 3; j + 1; j--) {
-      const b = (hash[i] >> (j * 8)) & 255;
-      result += (b < 16 ? '0' : '') + b.toString(16);
-    }
-  }
-  return result;
+  return { migrated: false };
 };

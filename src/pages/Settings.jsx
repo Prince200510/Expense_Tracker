@@ -147,7 +147,7 @@ const Settings = () => {
           </div>
         </div>
         <span className="text-[12px] font-semibold text-emerald-600 dark:text-emerald-400">
-          Isolated vault: users_data/{userProfile.username}
+          Firebase Auth Verified · UID Isolated Vault
         </span>
       </div>
 

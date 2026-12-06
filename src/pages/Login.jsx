@@ -1,8 +1,15 @@
 import React, { useState } from 'react';
 import { ref, get } from 'firebase/database';
+import {
+  signInWithEmailAndPassword,
+  sendPasswordResetEmail
+} from 'firebase/auth';
 import { Link, useNavigate } from 'react-router-dom';
-import { database } from '../services/firebase';
-import { hashPassword, sanitizeUsername } from '../utils/userDb';
+import { auth, database } from '../services/firebase';
+import {
+  sanitizeUsername,
+  migrateLegacyOwnerDataIfNeeded
+} from '../utils/userDb';
 import {
   LuCrown,
   LuUser,
@@ -15,89 +22,101 @@ import {
   LuLoader2,
   LuWallet,
   LuPieChart,
-  LuArrowLeftRight
+  LuArrowLeftRight,
+  LuCheckCircle2
 } from 'react-icons/lu';
+
+const mapAuthError = (code) => {
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Invalid email/username or password. Please check your credentials.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/too-many-requests':
+      return 'Too many failed attempts. Please wait a moment and try again.';
+    case 'auth/network-request-failed':
+      return 'Network error. Please check your internet connection.';
+    default:
+      return 'Sign in failed. Please check your credentials and try again.';
+  }
+};
 
 const Login = ({ setIsAuthenticated }) => {
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setErrorMessage] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  const resolveEmailFromIdentifier = async (rawIdentifier) => {
+    const trimmed = rawIdentifier.trim();
+    if (!trimmed) return null;
+    if (trimmed.includes('@')) {
+      return trimmed.toLowerCase();
+    }
+    const cleanUname = sanitizeUsername(trimmed).toLowerCase();
+    const unameSnap = await get(ref(database, `usernames/${cleanUname}`));
+    if (unameSnap.exists() && unameSnap.val()?.email) {
+      return String(unameSnap.val().email).toLowerCase();
+    }
+    return null;
+  };
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
     setErrorMessage('');
+    setInfoMsg('');
 
     if (!username.trim() || !password) {
-      setErrorMessage('Please enter both your username and password.');
+      setErrorMessage('Please enter both your email/username and password.');
       return;
     }
 
     setIsLoading(true);
-    const rawIdentifier = username.trim();
-
     try {
-      let resolvedUsername = sanitizeUsername(rawIdentifier);
-      let userData = null;
-
-      // Try direct username lookup first (supports legacy '1001' as well as new lowercase usernames)
-      let snapshot = await get(ref(database, `Login/${resolvedUsername}`));
-      if (!snapshot.exists() && resolvedUsername !== resolvedUsername.toLowerCase()) {
-        resolvedUsername = resolvedUsername.toLowerCase();
-        snapshot = await get(ref(database, `Login/${resolvedUsername}`));
+      const resolvedEmail = await resolveEmailFromIdentifier(username);
+      if (!resolvedEmail) {
+        setErrorMessage('No account found for that username. Try signing in with your email address.');
+        setIsLoading(false);
+        return;
       }
 
-      if (snapshot.exists()) {
-        userData = snapshot.val();
-      } else if (rawIdentifier.includes('@')) {
-        // Fallback: allow signing in with registered email address
-        const allUsersSnap = await get(ref(database, 'Login'));
-        if (allUsersSnap.exists()) {
-          const lowerEmail = rawIdentifier.toLowerCase();
-          const match = Object.entries(allUsersSnap.val()).find(
-            ([, val]) => val && val.email && String(val.email).toLowerCase() === lowerEmail
-          );
-          if (match) {
-            resolvedUsername = match[0];
-            userData = match[1];
-          }
-        }
-      }
-
-      if (userData) {
-        const hashedAttempt = hashPassword(password);
-        const matchesHash = userData.passwordHash && userData.passwordHash === hashedAttempt;
-        const matchesLegacy =
-          userData.password !== undefined &&
-          String(userData.password).toLowerCase() === String(password).toLowerCase();
-
-        if (matchesHash || matchesLegacy) {
-          const token = btoa(JSON.stringify({ user: resolvedUsername, time: Date.now() }));
-          localStorage.setItem('vault_auth_token', token);
-          localStorage.setItem('vault_user', resolvedUsername);
-          localStorage.setItem(
-            'vault_user_profile',
-            JSON.stringify({
-              username: resolvedUsername,
-              fullName: userData.fullName || resolvedUsername,
-              email: userData.email || '',
-              phone: userData.phone || ''
-            })
-          );
-
-          setIsAuthenticated(true);
-          navigate('/expense/main');
-        } else {
-          setErrorMessage('Incorrect password. Please try again.');
-        }
-      } else {
-        setErrorMessage('Account not found. Please check your username or email.');
-      }
+      const cred = await signInWithEmailAndPassword(auth, resolvedEmail, password);
+      await migrateLegacyOwnerDataIfNeeded(cred.user);
+      setIsAuthenticated(true);
+      navigate('/expense/main');
     } catch (err) {
       console.error('Error logging in: ', err);
-      setErrorMessage('Connection failed. Please check your network and try again.');
+      setErrorMessage(mapAuthError(err?.code));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    setErrorMessage('');
+    setInfoMsg('');
+    if (!username.trim()) {
+      setErrorMessage('Enter your email address above first, then click Forgot password.');
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const resolvedEmail = await resolveEmailFromIdentifier(username);
+      if (!resolvedEmail) {
+        setErrorMessage('Could not find an email for that username. Please enter your email directly.');
+        setIsLoading(false);
+        return;
+      }
+      await sendPasswordResetEmail(auth, resolvedEmail);
+      setInfoMsg(`Password reset email sent to ${resolvedEmail}. Check your inbox.`);
+    } catch (err) {
+      console.error('Password reset error:', err);
+      setErrorMessage(mapAuthError(err?.code));
     } finally {
       setIsLoading(false);
     }
@@ -266,12 +285,21 @@ const Login = ({ setIsAuthenticated }) => {
             </div>
 
             <div className="space-y-1.5">
-              <label
-                htmlFor="login-password"
-                className="text-[12px] font-semibold text-slate-300 block"
-              >
-                Password
-              </label>
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="login-password"
+                  className="text-[12px] font-semibold text-slate-300 block"
+                >
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  className="text-[11.5px] font-semibold text-amber-400 hover:text-amber-300 transition-colors cursor-pointer"
+                >
+                  Forgot password?
+                </button>
+              </div>
               <div className="relative group">
                 <LuLock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-amber-400 transition-colors pointer-events-none" />
                 <input
@@ -293,6 +321,16 @@ const Login = ({ setIsAuthenticated }) => {
                 </button>
               </div>
             </div>
+
+            {infoMsg && (
+              <div
+                role="status"
+                className="bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-[12.5px] py-2.5 px-3.5 rounded-xl flex items-start gap-2"
+              >
+                <LuCheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+                <span>{infoMsg}</span>
+              </div>
+            )}
 
             {error && (
               <div

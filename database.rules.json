@@ -1,0 +1,46 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "users_data": {
+      "1001": {
+        ".read": "auth != null && auth.token.email == 'princemaurya8879@gmail.com'",
+        ".write": "auth != null && auth.token.email == 'princemaurya8879@gmail.com'"
+      },
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid",
+        "expense_data_history": {
+          "$txId": {
+            ".validate": "newData.hasChildren(['amount', 'purpose', 'type', 'date']) && (newData.child('type').val() == 'debit' || newData.child('type').val() == 'credit' || newData.child('type').val() == 'transfer')"
+          }
+        },
+        "savings_fd": {
+          "$fdId": {
+            ".validate": "newData.hasChildren(['title', 'principal', 'entryType']) && newData.child('principal').isNumber() && newData.child('principal').val() >= 0"
+          }
+        },
+        "dashboard_settings": {
+          ".validate": "(!newData.child('monthlyBudgetCap').exists() || newData.child('monthlyBudgetCap').isNumber()) && (!newData.child('balanceOffset').exists() || newData.child('balanceOffset').isNumber())"
+        },
+        "profile": {
+          ".validate": "!newData.child('uid').exists() || newData.child('uid').val() == auth.uid"
+        }
+      }
+    },
+
+    "usernames": {
+      "$username": {
+        ".read": true,
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() == auth.uid) || (data.exists() && data.child('uid').val() == auth.uid))",
+        ".validate": "newData.hasChildren(['email', 'uid']) && newData.child('uid').val() == auth.uid && newData.child('email').val() == auth.token.email"
+      }
+    },
+
+    "Login": {
+      ".read": "auth != null && auth.token.email == 'princemaurya8879@gmail.com'",
+      ".write": "auth != null && auth.token.email == 'princemaurya8879@gmail.com'"
+    }
+  }
+}

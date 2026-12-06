@@ -22,7 +22,9 @@ import {
 import QuickAddModal from '../components/Dashboard/QuickAddModal';
 import { useTheme } from '../contexts/ThemeContext';
 import { useBankFilter } from '../contexts/BankFilterContext';
-import { getCurrentUserProfile } from '../utils/userDb';
+import { signOut } from 'firebase/auth';
+import { auth } from '../services/firebase';
+import { getCurrentUserProfile, clearLocalUserSession } from '../utils/userDb';
 
 const NAV_ITEMS = [
   { to: '/expense/main', match: 'main', label: 'Overview', icon: LuLayoutDashboard },
@@ -56,10 +58,13 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
   const storedUser = userProfile.fullName || userProfile.username || 'User';
   const userInitial = storedUser.charAt(0).toUpperCase();
 
-  const handleLogout = () => {
-    localStorage.removeItem('vault_auth_token');
-    localStorage.removeItem('vault_user');
-    localStorage.removeItem('vault_user_profile');
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+    } catch (err) {
+      console.error('Sign out error:', err);
+    }
+    clearLocalUserSession();
     setIsAuthenticated(false);
     navigate('/');
   };
