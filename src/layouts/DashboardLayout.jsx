@@ -17,7 +17,8 @@ import {
   LuMoon,
   LuSettings,
   LuLandmark,
-  LuPiggyBank
+  LuPiggyBank,
+  LuCompass
 } from 'react-icons/lu';
 import QuickAddModal from '../components/Dashboard/QuickAddModal';
 import { useTheme } from '../contexts/ThemeContext';
@@ -31,6 +32,7 @@ const NAV_ITEMS = [
   { to: '/expense/transactions', match: 'transactions', label: 'Transactions', icon: LuArrowLeftRight },
   { to: '/expense/budgets', match: 'budgets', label: 'Budgets', icon: LuPieChart },
   { to: '/expense/reports', match: 'reports', label: 'Analytics', icon: LuBarChart3 },
+  { to: '/expense/trips', match: 'trips', label: 'Trips & Plans', icon: LuCompass },
   { to: '/expense/savings', match: 'savings', label: 'Savings & FD', icon: LuPiggyBank },
   { to: '/expense/savenote', match: 'savenote', label: 'Notes', icon: LuStickyNote },
   { to: '/expense/settings', match: 'settings', label: 'Settings', icon: LuSettings }
@@ -40,7 +42,8 @@ const DashboardLayout = ({ children, setIsAuthenticated }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname;
-  const isIndependentSavingsPage = currentPath.includes('/savings');
+  const isIndependentSavingsPage =
+    currentPath.includes('/savings') || currentPath.includes('/trips');
   const { theme, toggleTheme } = useTheme();
   const {
     selectedBank,

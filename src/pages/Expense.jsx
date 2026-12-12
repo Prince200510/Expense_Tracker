@@ -9,6 +9,7 @@ import { BankFilterProvider } from '../contexts/BankFilterContext';
 import Budgets from './Budgets';
 import Reports from './Reports';
 import SavingsFD from './SavingsFD';
+import TripsPlans from './TripsPlans';
 import Settings from './Settings';
 
 const Expense = ({ setIsAuthenticated }) => {
@@ -22,6 +23,7 @@ const Expense = ({ setIsAuthenticated }) => {
                     <Route path="budgets" element={<Budgets />} />
                     <Route path="reports" element={<Reports />} />
                     <Route path="savings" element={<SavingsFD />} />
+                    <Route path="trips" element={<TripsPlans />} />
                     <Route path="download" element={<Download_Transaction />} />
                     <Route path="savenote" element={<Save_note />} />
                     <Route path="settings" element={<Settings />} />
