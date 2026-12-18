@@ -23,7 +23,8 @@ import {
   calculateAccountBalances,
   matchesBankAccount,
   parseTxDate,
-  groupTransactionsByDate
+  groupTransactionsByDate,
+  formatTime12Hour
 } from '../../utils/analytics';
 import { BANKS, getBankById } from '../../utils/banks';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -615,17 +616,18 @@ const DesktopView = ({
                       const isExpanded = expandedTxId === tx.id;
                       const isEditingCat = editingCatTxId === tx.id;
 
+                      const formattedTime = formatTime12Hour(tx.time);
                       const secondLineParts = isTransfer
                         ? [
                             'Transfer',
                             `${fromBank?.shortName || 'Account'} → ${toBank?.shortName || 'Account'}`,
-                            tx.time || null
+                            formattedTime || null
                           ].filter(Boolean)
                         : [
                             tx.category || 'General',
                             tx.payment_method || 'Bank',
                             bank?.shortName || null,
-                            tx.time || null
+                            formattedTime || null
                           ].filter(Boolean);
 
                       return (
@@ -705,7 +707,7 @@ const DesktopView = ({
                                     Method &amp; date
                                   </span>
                                   <span className="font-semibold text-slate-900 dark:text-white mt-0.5 block">
-                                    {tx.payment_method || 'Bank'} · {tx.date}{tx.time ? `, ${tx.time}` : ''}
+                                    {tx.payment_method || 'Bank'} · {tx.date}{formattedTime ? `, ${formattedTime}` : ''}
                                   </span>
                                 </div>
                                 <div>

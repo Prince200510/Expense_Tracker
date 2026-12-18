@@ -2,7 +2,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { onValue, update } from 'firebase/database';
 import { userDataRef } from '../utils/userDb';
-import { calculateAccountBalances, matchesBankAccount, parseTxDate } from '../utils/analytics';
+import {
+  calculateAccountBalances,
+  matchesBankAccount,
+  parseTxDate,
+  formatTime12Hour
+} from '../utils/analytics';
 import { BANKS, getBankById } from '../utils/banks';
 import QuickAddModal from '../components/Dashboard/QuickAddModal';
 import ComboboxField from '../components/ui/ComboboxField';
@@ -582,7 +587,7 @@ const Transactions = () => {
                     <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors group">
                       <td className="px-4 py-3.5 whitespace-nowrap text-[12.5px] font-tabular text-slate-500 dark:text-slate-400">
                         {tx.date}
-                        {tx.time ? <span className="text-slate-400 dark:text-slate-500"> • {tx.time}</span> : null}
+                        {tx.time ? <span className="text-slate-400 dark:text-slate-500"> • {formatTime12Hour(tx.time)}</span> : null}
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-3">

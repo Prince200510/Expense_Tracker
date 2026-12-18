@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { onValue, push, update, remove } from 'firebase/database';
 import { userDataRef } from '../utils/userDb';
-import { parseTxDate } from '../utils/analytics';
+import { parseTxDate, formatTime12Hour } from '../utils/analytics';
 import { getBankById } from '../utils/banks';
 import { useTheme } from '../contexts/ThemeContext';
 import Swal from 'sweetalert2';
@@ -172,7 +172,7 @@ const TripsPlans = () => {
           const amount = Number(liveSource?.amount ?? item.amount ?? 0);
           const type = liveSource?.type || item.type || 'debit';
           const date = liveSource?.date || item.date || '';
-          const time = liveSource?.time || item.time || '';
+          const time = formatTime12Hour(liveSource?.time || item.time || '');
           const category = liveSource?.category || item.category || 'General';
           const bank_id = liveSource?.bank_id || item.bank_id || 'indian_bank';
           const payment_method = liveSource?.payment_method || item.payment_method || 'Bank';
@@ -495,7 +495,7 @@ const TripsPlans = () => {
           amount: Number(tx.amount || 0),
           type: tx.type || 'debit',
           date: tx.date || '',
-          time: tx.time || '',
+          time: formatTime12Hour(tx.time || ''),
           category: tx.category || 'General',
           bank_id: tx.bank_id || 'indian_bank',
           payment_method: tx.payment_method || 'Bank',

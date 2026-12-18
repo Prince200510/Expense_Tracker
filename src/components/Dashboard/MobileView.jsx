@@ -23,7 +23,8 @@ import {
   calculateAccountBalances,
   matchesBankAccount,
   parseTxDate,
-  groupTransactionsByDate
+  groupTransactionsByDate,
+  formatTime12Hour
 } from '../../utils/analytics';
 import { BANKS, getBankById } from '../../utils/banks';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -526,9 +527,10 @@ const MobileView = ({
                     const isExpanded = expandedTxId === tx.id;
                     const isEditingCat = editingCatTxId === tx.id;
 
+                    const formattedTime = formatTime12Hour(tx.time);
                     const metaLine = isTransfer
-                      ? `${fromBank?.shortName || 'From'} → ${toBank?.shortName || 'To'}${tx.time ? ` · ${tx.time}` : ''}`
-                      : [tx.category || 'General', tx.payment_method || 'Bank', bank?.shortName, tx.time]
+                      ? `${fromBank?.shortName || 'From'} → ${toBank?.shortName || 'To'}${formattedTime ? ` · ${formattedTime}` : ''}`
+                      : [tx.category || 'General', tx.payment_method || 'Bank', bank?.shortName, formattedTime]
                           .filter(Boolean)
                           .join(' · ');
 

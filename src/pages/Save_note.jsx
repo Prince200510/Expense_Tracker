@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { onValue, push, remove, update } from 'firebase/database';
 import { userDataRef } from '../utils/userDb';
+import { formatTime12Hour, getCurrentTime12Hour } from '../utils/analytics';
 import Swal from 'sweetalert2';
 import {
   LuStickyNote,
@@ -97,7 +98,7 @@ const Save_note = () => {
     const now = new Date();
     return {
       date: now.toLocaleDateString('en-GB'),
-      time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      time: getCurrentTime12Hour(now)
     };
   };
 
@@ -303,7 +304,9 @@ const Save_note = () => {
                 <div className="flex items-center gap-1.5 mt-4 pt-3 border-t border-slate-100 dark:border-white/[0.06] text-[11px] text-slate-400 dark:text-slate-500">
                   <LuClock className="w-3 h-3" />
                   <span>{noteItem.updated_date || noteItem.date}</span>
-                  {(noteItem.updated_time || noteItem.time) && <span>• {noteItem.updated_time || noteItem.time}</span>}
+                  {(noteItem.updated_time || noteItem.time) && (
+                    <span>• {formatTime12Hour(noteItem.updated_time || noteItem.time)}</span>
+                  )}
                 </div>
               </div>
             );

@@ -105,6 +105,42 @@ export const fromInputDateStr = (isoStr) => {
   return `${dd}/${mm}/${yyyy}`;
 };
 
+export const formatTime12Hour = (timeStr) => {
+  if (!timeStr) return '';
+  const raw = String(timeStr).trim();
+  if (!raw) return '';
+
+  const ampmMatch = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]\.?m\.?)$/i);
+  if (ampmMatch) {
+    let h = Number(ampmMatch[1]);
+    const m = ampmMatch[2];
+    const period = ampmMatch[3].replace(/\./g, '').toUpperCase();
+    if (h === 0) h = 12;
+    if (h > 12) h = h % 12 || 12;
+    return `${String(h).padStart(2, '0')}:${m} ${period}`;
+  }
+
+  const h24Match = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (h24Match) {
+    const h24 = Number(h24Match[1]);
+    const m = h24Match[2];
+    if (h24 >= 0 && h24 <= 23) {
+      const period = h24 >= 12 ? 'PM' : 'AM';
+      const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+      return `${String(h12).padStart(2, '0')}:${m} ${period}`;
+    }
+  }
+
+  return raw;
+};
+
+export const getCurrentTime12Hour = (dateObj = new Date()) =>
+  dateObj.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  });
+
 export const getReadableDateGroup = (dStr) => {
   if (!dStr) return 'Earlier';
   const txDate = parseTxDate(dStr);

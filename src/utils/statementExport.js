@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { getBankById } from './banks';
-import { matchesBankAccount, parseTxDate } from './analytics';
+import { matchesBankAccount, parseTxDate, formatTime12Hour, getCurrentTime12Hour } from './analytics';
 
 export const formatBankDisplayName = (bankObj) => {
   if (!bankObj) return 'All Linked Accounts';
@@ -176,7 +176,7 @@ export const buildStatementData = ({
     return {
       id: tx.id,
       date: tx.date || '-',
-      time: tx.time || '',
+      time: formatTime12Hour(tx.time || ''),
       particulars: tx.purpose || 'Transaction',
       note: tx.description || '',
       category: isTransfer ? 'Transfer' : tx.category || 'General',
@@ -288,10 +288,7 @@ export const exportStatementPDF = ({
     month: 'short',
     year: 'numeric'
   });
-  const generatedTime = new Date().toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit'
-  });
+  const generatedTime = getCurrentTime12Hour(new Date());
   const refCode = `CL-${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${
     statement.selectedBankObj ? statement.selectedBankObj.id.slice(0, 4).toUpperCase() : 'ALL'
   }`;

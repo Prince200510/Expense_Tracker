@@ -2,7 +2,13 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { onValue, push, update } from 'firebase/database';
 import { userDataRef, userStorageKey } from '../../utils/userDb';
 import { BANKS, getBankById } from '../../utils/banks';
-import { calculateAccountBalances, toInputDateStr, fromInputDateStr } from '../../utils/analytics';
+import {
+  calculateAccountBalances,
+  toInputDateStr,
+  fromInputDateStr,
+  formatTime12Hour,
+  getCurrentTime12Hour
+} from '../../utils/analytics';
 import { useTheme } from '../../contexts/ThemeContext';
 import ComboboxField from '../ui/ComboboxField';
 import Swal from 'sweetalert2';
@@ -275,7 +281,7 @@ const QuickAddModal = ({
 
     const dateObj = new Date();
     const dateStr = fromInputDateStr(dateInput);
-    const timeStr = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const timeStr = getCurrentTime12Hour(dateObj);
 
     const linkedBill = !isTransfer && selectedBillId ? selectedBill : null;
     const newTx = {
@@ -283,7 +289,7 @@ const QuickAddModal = ({
       purpose: resolvedPurpose,
       type,
       date: dateStr,
-      time: editTx ? editTx.time || timeStr : timeStr,
+      time: editTx ? formatTime12Hour(editTx.time) || timeStr : timeStr,
       category: isTransfer ? 'Transfer' : category || 'General',
       payment_method: isTransfer ? paymentMethod || 'Bank Transfer' : paymentMethod || 'GPay',
       bank_id: isTransfer ? fromAccountId : bankId,
