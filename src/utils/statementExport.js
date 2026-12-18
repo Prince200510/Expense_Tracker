@@ -14,12 +14,24 @@ export const formatBankDisplayName = (bankObj) => {
 export const formatInrPdf = (amount, { signed = false } = {}) => {
   const num = Number(amount || 0);
   const absFormatted = Math.abs(num).toLocaleString('en-IN', {
-    minimumFractionDigits: num % 1 === 0 ? 0 : 2,
+    minimumFractionDigits: 2,
     maximumFractionDigits: 2
   });
   if (num < 0) return `-Rs. ${absFormatted}`;
   if (signed && num > 0) return `+Rs. ${absFormatted}`;
   return `Rs. ${absFormatted}`;
+};
+
+// Authentic Indian bank statement number formatter (no repeated "Rs." in table cells)
+export const formatInrPlain = (amount, { signed = false } = {}) => {
+  const num = Number(amount || 0);
+  const absFormatted = Math.abs(num).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+  if (num < 0) return `-${absFormatted}`;
+  if (signed && num > 0) return `+${absFormatted}`;
+  return absFormatted;
 };
 
 const getTxDeltaForBank = (tx, selectedBank) => {
@@ -327,7 +339,7 @@ const renderCleanGridReportPDF = ({
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(INK_MUTED[0], INK_MUTED[1], INK_MUTED[2]);
-  doc.text(reportTitle, marginX, 19.8);
+  doc.text(`${reportTitle}  |  Currency: INR (Rs.)`, marginX, 19.8);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
@@ -341,7 +353,7 @@ const renderCleanGridReportPDF = ({
 
   // 2. Top Grid 1: Reporting Period & Scope (Exact 182mm width, pale slate header)
   doc.autoTable({
-    head: [['Starting Date', 'Ending Date', 'Bank / Account Scope', 'Downloaded On (12h)']],
+    head: [['Starting Date', 'Ending Date', 'Bank / Account Scope', 'Downloaded On']],
     body: [[startDateIndian, endDateIndian, statement.bankDisplayName, downloadedStamp]],
     startY: 23.5,
     margin: { left: marginX, right: marginX },
@@ -389,7 +401,7 @@ const renderCleanGridReportPDF = ({
       contactLine,
       formatInrPdf(statement.openingBalance),
       formatInrPdf(statement.totalCredits, { signed: true }),
-      statement.totalDebits > 0 ? `-Rs. ${statement.totalDebits.toLocaleString('en-IN')}` : 'Rs. 0',
+      statement.totalDebits > 0 ? formatInrPdf(-statement.totalDebits) : formatInrPdf(0),
       formatInrPdf(statement.closingBalance)
     ]],
     startY: nextY + 2,
@@ -398,8 +410,8 @@ const renderCleanGridReportPDF = ({
     theme: 'grid',
     styles: {
       font: 'helvetica',
-      fontSize: 8,
-      cellPadding: { top: 2.5, bottom: 2.5, left: 2.5, right: 2.5 },
+      fontSize: 7.7,
+      cellPadding: { top: 2.5, bottom: 2.5, left: 2.2, right: 2.2 },
       textColor: INK_DARK,
       lineColor: GRID_BORDER,
       lineWidth: 0.25,
@@ -409,18 +421,18 @@ const renderCleanGridReportPDF = ({
       fillColor: SUB_HEADER_CREAM,
       textColor: INK_DARK,
       fontStyle: 'bold',
-      fontSize: 7.4
+      fontSize: 7.3
     },
     bodyStyles: {
       fillColor: [255, 255, 255]
     },
     columnStyles: {
-      0: { cellWidth: 32, fontStyle: 'bold' },
-      1: { cellWidth: 46, textColor: INK_MUTED, fontSize: 7.4 },
-      2: { cellWidth: 26, halign: 'right', fontStyle: 'bold' },
-      3: { cellWidth: 26, halign: 'right', fontStyle: 'bold', textColor: [5, 122, 85] },
-      4: { cellWidth: 26, halign: 'right', fontStyle: 'bold', textColor: [190, 18, 60] },
-      5: { cellWidth: 26, halign: 'right', fontStyle: 'bold' }
+      0: { cellWidth: 30, fontStyle: 'bold' },
+      1: { cellWidth: 44, textColor: INK_MUTED, fontSize: 7.2 },
+      2: { cellWidth: 27, halign: 'right', fontStyle: 'bold' },
+      3: { cellWidth: 27, halign: 'right', fontStyle: 'bold', textColor: [5, 122, 85] },
+      4: { cellWidth: 27, halign: 'right', fontStyle: 'bold', textColor: [190, 18, 60] },
+      5: { cellWidth: 27, halign: 'right', fontStyle: 'bold' }
     },
     didParseCell: (data) => {
       if (data.section === 'head' && data.column.index >= 2) {
@@ -445,7 +457,7 @@ const renderCleanGridReportPDF = ({
       statement.selectedBankObj ? statement.selectedBankObj.shortName : 'All',
       '—',
       '—',
-      formatInrPdf(statement.openingBalance)
+      formatInrPlain(statement.openingBalance)
     ]);
   }
 
@@ -460,10 +472,10 @@ const renderCleanGridReportPDF = ({
         dateAndTime,
         descText,
         catMode,
-        row.accountLabel,
-        row.debit > 0 ? formatInrPdf(row.debit) : '—',
-        row.credit > 0 ? formatInrPdf(row.credit) : '—',
-        formatInrPdf(row.runningBalance)
+        String(row.accountLabel || '').replace(/→/g, 'to'),
+        row.debit > 0 ? formatInrPlain(row.debit) : '—',
+        row.credit > 0 ? formatInrPlain(row.credit) : '—',
+        formatInrPlain(row.runningBalance)
       ]);
     });
   } else {
@@ -477,13 +489,13 @@ const renderCleanGridReportPDF = ({
   }
 
   doc.autoTable({
-    head: [['Date & Time', 'Description / Title', 'Category & Mode', 'Bank', 'Debit (Dr)', 'Credit (Cr)', 'Balance']],
+    head: [['Date & Time', 'Description / Title', 'Category & Mode', 'Bank', 'Debit (INR)', 'Credit (INR)', 'Balance (INR)']],
     body: txBody,
     foot: [[
-      { content: `Transaction Totals (${statement.ledgerRows.length} entries)`, colSpan: 4, styles: { halign: 'right' } },
-      statement.totalDebits > 0 ? formatInrPdf(statement.totalDebits) : 'Rs. 0',
-      statement.totalCredits > 0 ? formatInrPdf(statement.totalCredits) : 'Rs. 0',
-      formatInrPdf(statement.closingBalance)
+      { content: `Totals in INR (${statement.ledgerRows.length} entries)`, colSpan: 4, styles: { halign: 'right' } },
+      formatInrPlain(statement.totalDebits),
+      formatInrPlain(statement.totalCredits),
+      formatInrPlain(statement.closingBalance)
     ]],
     showFoot: 'lastPage',
     startY: txTableStartY,
@@ -503,7 +515,7 @@ const renderCleanGridReportPDF = ({
       fillColor: HEADER_NAVY,
       textColor: [255, 255, 255],
       fontStyle: 'bold',
-      fontSize: 7.6,
+      fontSize: 7.5,
       cellPadding: { top: 2.8, bottom: 2.8, left: 2.2, right: 2.2 }
     },
     footStyles: {
@@ -518,13 +530,13 @@ const renderCleanGridReportPDF = ({
       fillColor: [250, 252, 255]
     },
     columnStyles: {
-      0: { cellWidth: 25 },
-      1: { cellWidth: 44 },
-      2: { cellWidth: 32, textColor: INK_MUTED, fontSize: 7.4 },
+      0: { cellWidth: 24 },
+      1: { cellWidth: 43 },
+      2: { cellWidth: 31, textColor: INK_MUTED, fontSize: 7.4 },
       3: { cellWidth: 19, fontSize: 7.4 },
-      4: { cellWidth: 20.5, halign: 'right' },
-      5: { cellWidth: 20.5, halign: 'right' },
-      6: { cellWidth: 21, halign: 'right', fontStyle: 'bold' }
+      4: { cellWidth: 21, halign: 'right' },
+      5: { cellWidth: 21, halign: 'right' },
+      6: { cellWidth: 23, halign: 'right', fontStyle: 'bold' }
     },
     didParseCell: (data) => {
       if (data.section === 'head' && [4, 5, 6].includes(data.column.index)) {
@@ -578,12 +590,12 @@ const renderCleanGridReportPDF = ({
     const totalCatAmt = statement.categoryBreakdown.reduce((s, c) => s + c.amount, 0);
 
     doc.autoTable({
-      head: [['Category', 'Entries', 'Total Spent (INR)', 'Average / Entry', 'Share (%)']],
+      head: [['Category', 'Entries', 'Total Spent (INR)', 'Avg / Entry (INR)', 'Share (%)']],
       body: statement.categoryBreakdown.map((c) => [
         c.category,
         String(c.count),
-        formatInrPdf(c.amount),
-        formatInrPdf(c.count > 0 ? c.amount / c.count : 0),
+        formatInrPlain(c.amount),
+        formatInrPlain(c.count > 0 ? c.amount / c.count : 0),
         `${c.sharePct}%`
       ]),
       foot: [[
@@ -688,12 +700,12 @@ const renderCleanGridReportPDF = ({
             tripsItemCount += 1;
 
             tripRows.push([
-              idx === 0 ? tripHeaderText : '↳ ' + trip.title,
+              idx === 0 ? tripHeaderText : `  - ${trip.title}`,
               titleAndNote,
               `${item.category}\n${bank?.shortName || 'Bank'} · ${item.payment_method}`,
               dtStr,
               item.type.toUpperCase(),
-              `${sign}${formatInrPdf(item.amount)}`
+              `${sign}${formatInrPlain(item.amount)}`
             ]);
           });
         } else {
@@ -703,7 +715,7 @@ const renderCleanGridReportPDF = ({
             '—',
             tripDateDisp,
             'PLAN',
-            'Rs. 0'
+            '0.00'
           ]);
         }
       });
@@ -761,11 +773,11 @@ const renderCleanGridReportPDF = ({
       },
       columnStyles: {
         0: { cellWidth: 38, fontStyle: 'bold' },
-        1: { cellWidth: 48 },
+        1: { cellWidth: 46 },
         2: { cellWidth: 34, textColor: INK_MUTED, fontSize: 7.3 },
         3: { cellWidth: 25 },
         4: { cellWidth: 14, halign: 'center', fontSize: 7.2 },
-        5: { cellWidth: 23, halign: 'right', fontStyle: 'bold' }
+        5: { cellWidth: 25, halign: 'right', fontStyle: 'bold' }
       },
       didParseCell: (data) => {
         if ((data.section === 'head' || data.section === 'foot') && data.column.index === 5) {
@@ -806,11 +818,11 @@ const renderCleanGridReportPDF = ({
           totalProductLines += 1;
 
           billRows.push([
-            idx === 0 ? billHeadingCell : `↳ ${bill.heading}`,
+            idx === 0 ? billHeadingCell : `  - ${bill.heading}`,
             it.name || `Item ${idx + 1}`,
             String(qtyNum),
-            formatInrPdf(priceNum),
-            formatInrPdf(subNum)
+            formatInrPlain(priceNum),
+            formatInrPlain(subNum)
           ]);
         });
       });
