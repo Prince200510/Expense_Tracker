@@ -255,6 +255,23 @@ export const buildStatementData = ({
   };
 };
 
+// Sanitize any string for jsPDF built-in Helvetica (prevents UTF-16 wide character-spacing bug)
+const pdfSafeText = (value) => {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/\u20B9/g, 'Rs. ')
+    .replace(/[\u2013\u2014\u2212]/g, '-')
+    .replace(/\u2192/g, ' to ')
+    .replace(/\u21B3/g, '-')
+    .replace(/[\u00B7\u2022]/g, '|')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\u00A0/g, ' ')
+    .replace(/[^\x20-\x7E\n]/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+};
+
 const formatIndianDate = (dateObj = new Date()) => {
   const dd = String(dateObj.getDate()).padStart(2, '0');
   const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
@@ -263,14 +280,14 @@ const formatIndianDate = (dateObj = new Date()) => {
 };
 
 const formatIsoToIndianDate = (isoStr) => {
-  if (!isoStr || typeof isoStr !== 'string') return '—';
+  if (!isoStr || typeof isoStr !== 'string') return '-';
   const parts = isoStr.split('-');
   if (parts.length !== 3) return isoStr;
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 };
 
 const toSafeIndianDate = (dateStr) => {
-  if (!dateStr) return '—';
+  if (!dateStr) return '-';
   const raw = String(dateStr).trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return formatIsoToIndianDate(raw);
   if (/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) return raw;
@@ -302,8 +319,10 @@ const renderCleanGridReportPDF = ({
   const downloadedDate = formatIndianDate(now);
   const downloadedTime = getCurrentTime12Hour(now);
   const downloadedStamp = `${downloadedDate}, ${downloadedTime}`;
-  const holderName = userProfile.fullName || userProfile.username || 'Account Holder';
-  const contactLine = [userProfile.email, userProfile.phone].filter(Boolean).join(' | ') || '—';
+  const holderName = pdfSafeText(userProfile.fullName || userProfile.username || 'Account Holder');
+  const contactLine = pdfSafeText([userProfile.email, userProfile.phone].filter(Boolean).join(' | ')) || '-';
+  const safeBankScope = pdfSafeText(statement.bankDisplayName);
+  const safePeriodLabel = pdfSafeText(periodLabel);
 
   // Color palette matching crisp corporate accounting sheet (NO golden strips or vertical lines)
   const HEADER_NAVY = [31, 78, 120]; // #1F4E78 classic financial report blue
@@ -326,7 +345,7 @@ const renderCleanGridReportPDF = ({
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(INK_DARK[0], INK_DARK[1], INK_DARK[2]);
-    doc.text(label, marginX, yPos);
+    doc.text(pdfSafeText(label), marginX, yPos);
     return yPos + 2.5;
   };
 
@@ -339,22 +358,22 @@ const renderCleanGridReportPDF = ({
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(INK_MUTED[0], INK_MUTED[1], INK_MUTED[2]);
-  doc.text(`${reportTitle}  |  Currency: INR (Rs.)`, marginX, 19.8);
+  doc.text(pdfSafeText(`${reportTitle} | Currency: INR (Rs.)`), marginX, 19.8);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(INK_DARK[0], INK_DARK[1], INK_DARK[2]);
-  doc.text(periodLabel, pageWidth - marginX, 15, { align: 'right' });
+  doc.text(safePeriodLabel, pageWidth - marginX, 15, { align: 'right' });
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(INK_MUTED[0], INK_MUTED[1], INK_MUTED[2]);
-  doc.text(`Downloaded: ${downloadedStamp}`, pageWidth - marginX, 19.8, { align: 'right' });
+  doc.text(pdfSafeText(`Downloaded: ${downloadedStamp}`), pageWidth - marginX, 19.8, { align: 'right' });
 
   // 2. Top Grid 1: Reporting Period & Scope (Exact 182mm width, pale slate header)
   doc.autoTable({
     head: [['Starting Date', 'Ending Date', 'Bank / Account Scope', 'Downloaded On']],
-    body: [[startDateIndian, endDateIndian, statement.bankDisplayName, downloadedStamp]],
+    body: [[pdfSafeText(startDateIndian), pdfSafeText(endDateIndian), safeBankScope, pdfSafeText(downloadedStamp)]],
     startY: 23.5,
     margin: { left: marginX, right: marginX },
     tableWidth: tableW,
@@ -444,19 +463,19 @@ const renderCleanGridReportPDF = ({
   // 4. SECTION 1: EXPENSE & TRANSACTION DETAILS (Exact 182mm width, corporate blue header + grid)
   nextY = ensureSpace((doc.lastAutoTable?.finalY || 60) + 7, 26);
   const txTableStartY = drawSectionHeading(
-    `Expense & Transaction Details (${statement.ledgerRows.length} entries · ${selectedTypeLabel})`,
+    `Expense & Transaction Details (${statement.ledgerRows.length} entries | ${selectedTypeLabel})`,
     nextY
   );
 
   const txBody = [];
   if (statement.openingBalance !== 0) {
     txBody.push([
-      startDateIndian,
+      pdfSafeText(startDateIndian),
       'Opening Balance Brought Forward',
       'Balance B/F',
-      statement.selectedBankObj ? statement.selectedBankObj.shortName : 'All',
-      '—',
-      '—',
+      pdfSafeText(statement.selectedBankObj ? statement.selectedBankObj.shortName : 'All'),
+      '-',
+      '-',
       formatInrPlain(statement.openingBalance)
     ]);
   }
@@ -464,24 +483,26 @@ const renderCleanGridReportPDF = ({
   if (statement.ledgerRows.length > 0) {
     statement.ledgerRows.forEach((row) => {
       const dateAndTime = row.time ? `${toSafeIndianDate(row.date)}\n${row.time}` : toSafeIndianDate(row.date);
-      const descText = row.note ? `${row.particulars}\n${row.note}` : row.particulars;
+      const descText = row.note
+        ? `${pdfSafeText(row.particulars)}\n${pdfSafeText(row.note)}`
+        : pdfSafeText(row.particulars);
       const catMode = row.isTransfer
         ? 'Transfer'
-        : `${row.category}\n${row.method}`;
+        : `${pdfSafeText(row.category)}\n${pdfSafeText(row.method)}`;
       txBody.push([
-        dateAndTime,
+        pdfSafeText(dateAndTime),
         descText,
         catMode,
-        String(row.accountLabel || '').replace(/→/g, 'to'),
-        row.debit > 0 ? formatInrPlain(row.debit) : '—',
-        row.credit > 0 ? formatInrPlain(row.credit) : '—',
+        pdfSafeText(row.accountLabel),
+        row.debit > 0 ? formatInrPlain(row.debit) : '-',
+        row.credit > 0 ? formatInrPlain(row.credit) : '-',
         formatInrPlain(row.runningBalance)
       ]);
     });
   } else {
     txBody.push([
       {
-        content: `No transactions recorded for ${periodLabel}.`,
+        content: pdfSafeText(`No transactions recorded for ${periodLabel}.`),
         colSpan: 7,
         styles: { halign: 'center', fontStyle: 'italic', textColor: INK_MUTED }
       }
@@ -592,7 +613,7 @@ const renderCleanGridReportPDF = ({
     doc.autoTable({
       head: [['Category', 'Entries', 'Total Spent (INR)', 'Avg / Entry (INR)', 'Share (%)']],
       body: statement.categoryBreakdown.map((c) => [
-        c.category,
+        pdfSafeText(c.category),
         String(c.count),
         formatInrPlain(c.amount),
         formatInrPlain(c.count > 0 ? c.amount / c.count : 0),
@@ -672,9 +693,9 @@ const renderCleanGridReportPDF = ({
             : formatIsoToIndianDate(trip.startDate);
         const tripTimeDisp = trip.startTime ? formatTime12Hour(trip.startTime) : '';
         const tripHeaderText = [
-          trip.title,
-          trip.location ? `(${trip.location})` : '',
-          `${tripDateDisp}${tripTimeDisp ? ` · ${tripTimeDisp}` : ''}`
+          pdfSafeText(trip.title),
+          trip.location ? `(${pdfSafeText(trip.location)})` : '',
+          `${tripDateDisp}${tripTimeDisp ? ` | ${tripTimeDisp}` : ''}`
         ]
           .filter(Boolean)
           .join('\n');
@@ -685,9 +706,9 @@ const renderCleanGridReportPDF = ({
             const wasRenamed =
               item.customTitle.trim().toLowerCase() !== item.originalPurpose.trim().toLowerCase();
             const titleAndNote = [
-              item.customTitle,
-              wasRenamed ? `[Main: ${item.originalPurpose}]` : '',
-              item.customNote || ''
+              pdfSafeText(item.customTitle),
+              wasRenamed ? `[Main: ${pdfSafeText(item.originalPurpose)}]` : '',
+              pdfSafeText(item.customNote || '')
             ]
               .filter(Boolean)
               .join('\n');
@@ -700,10 +721,10 @@ const renderCleanGridReportPDF = ({
             tripsItemCount += 1;
 
             tripRows.push([
-              idx === 0 ? tripHeaderText : `  - ${trip.title}`,
+              idx === 0 ? tripHeaderText : `  - ${pdfSafeText(trip.title)}`,
               titleAndNote,
-              `${item.category}\n${bank?.shortName || 'Bank'} · ${item.payment_method}`,
-              dtStr,
+              `${pdfSafeText(item.category)}\n${pdfSafeText(bank?.shortName || 'Bank')} | ${pdfSafeText(item.payment_method)}`,
+              pdfSafeText(dtStr),
               item.type.toUpperCase(),
               `${sign}${formatInrPlain(item.amount)}`
             ]);
@@ -711,8 +732,8 @@ const renderCleanGridReportPDF = ({
         } else {
           tripRows.push([
             tripHeaderText,
-            trip.description || 'No linked transactions yet',
-            '—',
+            pdfSafeText(trip.description || 'No linked transactions yet'),
+            '-',
             tripDateDisp,
             'PLAN',
             '0.00'
@@ -722,7 +743,7 @@ const renderCleanGridReportPDF = ({
     } else {
       tripRows.push([
         {
-          content: `No trips or planned events recorded for ${periodLabel}.`,
+          content: pdfSafeText(`No trips or planned events recorded for ${periodLabel}.`),
           colSpan: 6,
           styles: { halign: 'center', fontStyle: 'italic', textColor: INK_MUTED }
         }
@@ -734,7 +755,7 @@ const renderCleanGridReportPDF = ({
       body: tripRows,
       foot: [[
         {
-          content: `Trips Expense Total (${tripsForPeriod.length} trips · ${tripsItemCount} linked items)`,
+          content: `Trips Expense Total (${tripsForPeriod.length} trips | ${tripsItemCount} linked items)`,
           colSpan: 5,
           styles: { halign: 'right' }
         },
@@ -795,7 +816,7 @@ const renderCleanGridReportPDF = ({
   if (Array.isArray(billsForPeriod)) {
     nextY = ensureSpace((doc.lastAutoTable?.finalY || 160) + 8, 28);
     const billsStartY = drawSectionHeading(
-      `Bill Calculator — Itemized Breakdowns (${billsForPeriod.length} ${billsForPeriod.length === 1 ? 'bill' : 'bills'})`,
+      `Bill Calculator - Itemized Breakdowns (${billsForPeriod.length} ${billsForPeriod.length === 1 ? 'bill' : 'bills'})`,
       nextY
     );
 
@@ -807,7 +828,7 @@ const renderCleanGridReportPDF = ({
     if (billsForPeriod.length > 0) {
       billsForPeriod.forEach((bill) => {
         const items = Array.isArray(bill.items) ? bill.items : [];
-        const billHeadingCell = `${bill.heading}\n${toSafeIndianDate(bill.date)}${bill.note ? ` · ${bill.note}` : ''}`;
+        const billHeadingCell = `${pdfSafeText(bill.heading)}\n${toSafeIndianDate(bill.date)}${bill.note ? ` | ${pdfSafeText(bill.note)}` : ''}`;
 
         items.forEach((it, idx) => {
           const qtyNum = Number(it.qty || 0);
@@ -818,8 +839,8 @@ const renderCleanGridReportPDF = ({
           totalProductLines += 1;
 
           billRows.push([
-            idx === 0 ? billHeadingCell : `  - ${bill.heading}`,
-            it.name || `Item ${idx + 1}`,
+            idx === 0 ? billHeadingCell : `  - ${pdfSafeText(bill.heading)}`,
+            pdfSafeText(it.name || `Item ${idx + 1}`),
             String(qtyNum),
             formatInrPlain(priceNum),
             formatInrPlain(subNum)
@@ -829,7 +850,7 @@ const renderCleanGridReportPDF = ({
     } else {
       billRows.push([
         {
-          content: `No Bill Calculator itemized breakdowns recorded for ${periodLabel}.`,
+          content: pdfSafeText(`No Bill Calculator itemized breakdowns recorded for ${periodLabel}.`),
           colSpan: 5,
           styles: { halign: 'center', fontStyle: 'italic', textColor: INK_MUTED }
         }
@@ -841,12 +862,12 @@ const renderCleanGridReportPDF = ({
       body: billRows,
       foot: [[
         {
-          content: `Itemized Bills Total (${billsForPeriod.length} bills · ${totalProductLines} products)`,
+          content: `Itemized Bills Total (${billsForPeriod.length} bills | ${totalProductLines} products)`,
           colSpan: 2,
           styles: { halign: 'right' }
         },
         String(totalBillQty),
-        '—',
+        '-',
         formatInrPdf(totalBillAmount)
       ]],
       showFoot: 'lastPage',
@@ -908,7 +929,7 @@ const renderCleanGridReportPDF = ({
     doc.setFontSize(7.4);
     doc.setTextColor(100, 116, 139);
     doc.text(
-      `CrownLedger · ${statement.bankDisplayName} · ${periodLabel} · Downloaded ${downloadedStamp}`,
+      pdfSafeText(`CrownLedger | ${statement.bankDisplayName} | ${periodLabel} | Downloaded ${downloadedStamp}`),
       marginX,
       pageHeight - 7.5
     );
@@ -926,11 +947,11 @@ export const exportStatementPDF = ({
   fileSlug
 }) => {
   const firstRowDate =
-    statement.ledgerRows.length > 0 ? toSafeIndianDate(statement.ledgerRows[0].date) : '—';
+    statement.ledgerRows.length > 0 ? toSafeIndianDate(statement.ledgerRows[0].date) : '-';
   const lastRowDate =
     statement.ledgerRows.length > 0
       ? toSafeIndianDate(statement.ledgerRows[statement.ledgerRows.length - 1].date)
-      : '—';
+      : '-';
 
   renderCleanGridReportPDF({
     statement,
