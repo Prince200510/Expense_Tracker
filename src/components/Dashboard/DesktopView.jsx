@@ -718,6 +718,39 @@ const DesktopView = ({
                                 </div>
                               </div>
 
+                              {/* Linked Itemized Bill Breakdown (from Bill Calculator) */}
+                              {Array.isArray(tx.bill_items) && tx.bill_items.length > 0 && (
+                                <div className="p-3 rounded-xl bg-amber-500/[0.06] border border-amber-500/20 space-y-2">
+                                  <div className="flex items-center justify-between text-[11.5px] font-bold text-amber-700 dark:text-amber-300">
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <LuReceipt className="w-3.5 h-3.5" />
+                                      <span>
+                                        {tx.bill_breakdown_title || 'Itemized Bill'} ({tx.bill_items.length}{' '}
+                                        {tx.bill_items.length === 1 ? 'item' : 'items'})
+                                      </span>
+                                    </span>
+                                    <span className="font-tabular">
+                                      Total: ₹{Number(tx.bill_total ?? tx.amount ?? 0).toLocaleString('en-IN')}
+                                    </span>
+                                  </div>
+                                  <div className="divide-y divide-amber-500/10 text-[12px]">
+                                    {tx.bill_items.map((it, bIdx) => (
+                                      <div key={bIdx} className="py-1 flex items-center justify-between gap-2">
+                                        <span className="text-slate-800 dark:text-slate-200 truncate">
+                                          {it.name}{' '}
+                                          <span className="text-slate-500 dark:text-slate-400 font-tabular text-[11px]">
+                                            ({it.qty} × ₹{Number(it.price || 0).toLocaleString('en-IN')})
+                                          </span>
+                                        </span>
+                                        <span className="font-bold font-tabular text-slate-900 dark:text-white shrink-0">
+                                          ₹{Number(it.subtotal || 0).toLocaleString('en-IN')}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
                               {isEditingCat && !isTransfer ? (
                                 <div className="flex flex-wrap items-end gap-2 pt-2 border-t border-slate-200/70 dark:border-white/[0.06]">
                                   <div className="flex-1 min-w-[200px]">

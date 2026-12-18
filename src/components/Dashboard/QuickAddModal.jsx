@@ -19,7 +19,8 @@ import {
   LuFileText,
   LuCheck,
   LuCalendar,
-  LuArrowRight
+  LuArrowRight,
+  LuReceipt
 } from 'react-icons/lu';
 
 const DEFAULT_CATEGORIES = [
@@ -80,7 +81,14 @@ const loadCustomList = (key) => {
   }
 };
 
-const QuickAddModal = ({ isOpen, onClose, editTx, initialType, defaultBankId = 'indian_bank' }) => {
+const QuickAddModal = ({
+  isOpen,
+  onClose,
+  editTx,
+  initialType,
+  defaultBankId = 'indian_bank',
+  initialBillId = ''
+}) => {
   const { theme } = useTheme();
   const [amount, setAmount] = useState('');
   const [purpose, setPurpose] = useState('');
@@ -95,6 +103,8 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType, defaultBankId = '
   const [correctionReason, setCorrectionReason] = useState('');
   const [liveTxList, setLiveTxList] = useState([]);
   const [liveAccountOffsets, setLiveAccountOffsets] = useState({});
+  const [savedBills, setSavedBills] = useState([]);
+  const [selectedBillId, setSelectedBillId] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -114,11 +124,54 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType, defaultBankId = '
         setLiveAccountOffsets({});
       }
     });
+    const unsubBills = onValue(userDataRef('bill_breakdowns'), (snap) => {
+      if (snap.exists()) {
+        const data = snap.val();
+        const list = Object.keys(data).map((k) => ({ id: k, ...data[k] }));
+        list.sort((a, b) =>
+          String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''))
+        );
+        setSavedBills(list);
+      } else {
+        setSavedBills([]);
+      }
+    });
     return () => {
       unsubTx();
       unsubSettings();
+      unsubBills();
     };
   }, [isOpen]);
+
+  const selectedBill = useMemo(
+    () => savedBills.find((b) => b.id === selectedBillId) || null,
+    [savedBills, selectedBillId]
+  );
+
+  // Auto-fill when opened via initialBillId from Bill Calculator once savedBills loads
+  useEffect(() => {
+    if (!isOpen || editTx || !initialBillId || savedBills.length === 0) return;
+    const match = savedBills.find((b) => b.id === initialBillId);
+    if (match) {
+      setSelectedBillId(match.id);
+      setAmount((prev) => (prev ? prev : String(match.grandTotal || '')));
+      setPurpose((prev) => (prev ? prev : match.heading || ''));
+      if (match.date) setDateInput(match.date);
+    }
+  }, [isOpen, editTx, initialBillId, savedBills]);
+
+  const handleSelectBillBreakdown = (billId) => {
+    setSelectedBillId(billId);
+    if (!billId) return;
+    const bill = savedBills.find((b) => b.id === billId);
+    if (!bill) return;
+    if (!amount && bill.grandTotal > 0) {
+      setAmount(String(bill.grandTotal));
+    }
+    if (!purpose.trim() && bill.heading) {
+      setPurpose(bill.heading);
+    }
+  };
 
   const liveAccountBalances = useMemo(
     () => calculateAccountBalances(liveTxList, liveAccountOffsets),
@@ -173,6 +226,7 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType, defaultBankId = '
       setToAccountId(editTx.to_account_id || (editTx.bank_id === 'cash_wallet' ? 'indian_bank' : 'cash_wallet'));
       setDateInput(toInputDateStr(editTx.date));
       setCorrectionReason('');
+      setSelectedBillId(editTx.bill_breakdown_id || '');
     } else if (isOpen) {
       const startBank = defaultBankId && defaultBankId !== 'ALL' ? defaultBankId : 'indian_bank';
       setAmount('');
@@ -186,8 +240,9 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType, defaultBankId = '
       setToAccountId(startBank === 'cash_wallet' ? 'indian_bank' : 'cash_wallet');
       setDateInput(toInputDateStr());
       setCorrectionReason('');
+      setSelectedBillId(initialBillId || '');
     }
-  }, [editTx, isOpen, initialType, defaultBankId]);
+  }, [editTx, isOpen, initialType, defaultBankId, initialBillId]);
 
   if (!isOpen) return null;
 
@@ -222,6 +277,7 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType, defaultBankId = '
     const dateStr = fromInputDateStr(dateInput);
     const timeStr = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+    const linkedBill = !isTransfer && selectedBillId ? selectedBill : null;
     const newTx = {
       amount: String(amount),
       purpose: resolvedPurpose,
@@ -233,7 +289,11 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType, defaultBankId = '
       bank_id: isTransfer ? fromAccountId : bankId,
       from_account_id: isTransfer ? fromAccountId : null,
       to_account_id: isTransfer ? toAccountId : null,
-      description: description.trim()
+      description: description.trim(),
+      bill_breakdown_id: linkedBill ? linkedBill.id : editTx && selectedBillId === editTx.bill_breakdown_id ? editTx.bill_breakdown_id || null : null,
+      bill_breakdown_title: linkedBill ? linkedBill.heading : editTx && selectedBillId === editTx.bill_breakdown_id ? editTx.bill_breakdown_title || null : null,
+      bill_items: linkedBill ? linkedBill.items || [] : editTx && selectedBillId === editTx.bill_breakdown_id ? editTx.bill_items || null : null,
+      bill_total: linkedBill ? Number(linkedBill.grandTotal || 0) : editTx && selectedBillId === editTx.bill_breakdown_id ? editTx.bill_total ?? null : null
     };
 
     try {
@@ -579,6 +639,68 @@ const QuickAddModal = ({ isOpen, onClose, editTx, initialType, defaultBankId = '
               icon={LuCreditCard}
             />
           </div>
+
+          {/* Link Detailed Bill Breakdown from Bill Calculator */}
+          {!isTransfer && savedBills.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400">
+                  Bill Breakdown (Optional)
+                </label>
+                {selectedBill && Number(amount || 0) !== Number(selectedBill.grandTotal || 0) && (
+                  <button
+                    type="button"
+                    onClick={() => setAmount(String(selectedBill.grandTotal || 0))}
+                    className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                  >
+                    Use ₹{Number(selectedBill.grandTotal || 0).toLocaleString('en-IN')}
+                  </button>
+                )}
+              </div>
+
+              <div className="relative flex items-center h-10 px-3 bg-slate-50 dark:bg-[#090B10] rounded-xl border border-slate-200 dark:border-white/[0.08]">
+                <LuReceipt className="w-4 h-4 text-amber-500 dark:text-amber-400 mr-2 shrink-0" />
+                <select
+                  aria-label="Select itemized bill breakdown"
+                  value={selectedBillId}
+                  onChange={(e) => handleSelectBillBreakdown(e.target.value)}
+                  className="w-full bg-transparent text-[12.5px] font-semibold text-slate-800 dark:text-white outline-none cursor-pointer"
+                >
+                  <option value="" className="bg-white dark:bg-[#11151E]">
+                    None — no itemized breakdown
+                  </option>
+                  {savedBills.map((b) => (
+                    <option key={b.id} value={b.id} className="bg-white dark:bg-[#11151E]">
+                      {b.heading} — {Array.isArray(b.items) ? b.items.length : 0} items · ₹{Number(b.grandTotal || 0).toLocaleString('en-IN')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {selectedBill && Array.isArray(selectedBill.items) && selectedBill.items.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-amber-500/[0.07] border border-amber-500/25 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                    <span>{selectedBill.heading} ({selectedBill.items.length} items)</span>
+                    <span className="font-tabular">
+                      Calc Total: ₹{Number(selectedBill.grandTotal || 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="space-y-0.5 max-h-24 overflow-y-auto text-[11.5px]">
+                    {selectedBill.items.map((it, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-slate-700 dark:text-slate-300">
+                        <span className="truncate pr-2">
+                          {it.name} <span className="text-slate-400">({it.qty} × ₹{it.price})</span>
+                        </span>
+                        <span className="font-semibold font-tabular shrink-0">
+                          ₹{Number(it.subtotal || 0).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Optional Note or Correction Reason */}
           <div className="space-y-2.5 pb-1">

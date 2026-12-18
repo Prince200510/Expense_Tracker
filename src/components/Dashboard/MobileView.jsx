@@ -606,6 +606,31 @@ const MobileView = ({
                               )}
                             </div>
 
+                            {Array.isArray(tx.bill_items) && tx.bill_items.length > 0 && (
+                              <div className="p-2.5 rounded-xl bg-amber-500/[0.07] border border-amber-500/20 space-y-1.5">
+                                <div className="flex items-center justify-between text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                                  <span>
+                                    {tx.bill_breakdown_title || 'Bill Breakdown'} ({tx.bill_items.length})
+                                  </span>
+                                  <span className="font-tabular">
+                                    ₹{Number(tx.bill_total ?? tx.amount ?? 0).toLocaleString('en-IN')}
+                                  </span>
+                                </div>
+                                <div className="space-y-1 text-[11.5px]">
+                                  {tx.bill_items.map((it, bIdx) => (
+                                    <div key={bIdx} className="flex items-center justify-between gap-2">
+                                      <span className="text-slate-700 dark:text-slate-200 truncate">
+                                        {it.name} <span className="text-slate-400">({it.qty}×₹{it.price})</span>
+                                      </span>
+                                      <span className="font-bold font-tabular text-slate-900 dark:text-white shrink-0">
+                                        ₹{Number(it.subtotal || 0).toLocaleString('en-IN')}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
                             {isEditingCat && !isTransfer ? (
                               <div className="space-y-2 pt-2 border-t border-slate-200/70 dark:border-white/[0.06]">
                                 <ComboboxField

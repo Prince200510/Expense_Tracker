@@ -70,6 +70,7 @@ const Transactions = () => {
   const [recatTx, setRecatTx] = useState(null);
   const [recatValue, setRecatValue] = useState('');
   const [historyTx, setHistoryTx] = useState(null);
+  const [billPreviewTx, setBillPreviewTx] = useState(null);
 
   const today = new Date();
   const currentYear = today.getFullYear();
@@ -597,10 +598,21 @@ const Transactions = () => {
                             {isTransfer ? <LuArrowLeftRight className="w-4 h-4" /> : (tx.purpose ? tx.purpose.substring(0, 2).toUpperCase() : 'TX')}
                           </div>
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-semibold text-slate-900 dark:text-white truncate max-w-[200px]">
                                 {tx.purpose || 'Transaction'}
                               </span>
+                              {Array.isArray(tx.bill_items) && tx.bill_items.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setBillPreviewTx(tx)}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/12 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-[10.5px] font-bold cursor-pointer hover:bg-amber-500/20"
+                                  title="View itemized bill breakdown"
+                                >
+                                  <LuReceipt className="w-2.5 h-2.5" />
+                                  <span>{tx.bill_items.length} items</span>
+                                </button>
+                              )}
                               {historyCount > 0 && (
                                 <button
                                   type="button"
@@ -835,6 +847,80 @@ const Transactions = () => {
                   )}
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Linked Itemized Bill Breakdown Modal */}
+      {billPreviewTx && Array.isArray(billPreviewTx.bill_items) && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setBillPreviewTx(null)}
+        >
+          <div
+            className="glass-modal w-full max-w-md rounded-3xl overflow-hidden max-h-[84vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-200/60 dark:border-white/[0.08] flex items-center justify-between">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <LuReceipt className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-[15.5px] font-bold text-slate-900 dark:text-white truncate">
+                    {billPreviewTx.bill_breakdown_title || billPreviewTx.purpose}
+                  </h3>
+                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400">
+                    Itemized bill breakdown · {billPreviewTx.date}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBillPreviewTx(null)}
+                className="w-8 h-8 rounded-full glass-subtle text-slate-500 flex items-center justify-center cursor-pointer"
+              >
+                <LuX className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-3">
+              <div className="rounded-2xl glass-subtle overflow-hidden">
+                <div className="grid grid-cols-12 px-3.5 py-2 text-[10.5px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 border-b border-slate-200/60 dark:border-white/[0.06]">
+                  <div className="col-span-6">Product</div>
+                  <div className="col-span-3 text-center">Qty × Price</div>
+                  <div className="col-span-3 text-right">Total</div>
+                </div>
+                <div className="divide-y divide-slate-200/50 dark:divide-white/[0.06]">
+                  {billPreviewTx.bill_items.map((it, idx) => (
+                    <div key={idx} className="grid grid-cols-12 px-3.5 py-2.5 text-[12.5px] items-center">
+                      <div className="col-span-6 font-semibold text-slate-900 dark:text-white pr-2 break-words">
+                        {it.name}
+                      </div>
+                      <div className="col-span-3 text-center text-[11.5px] font-tabular text-slate-500 dark:text-slate-400">
+                        {it.qty} × ₹{Number(it.price || 0).toLocaleString('en-IN')}
+                      </div>
+                      <div className="col-span-3 text-right font-bold font-tabular text-slate-900 dark:text-white">
+                        ₹{Number(it.subtotal || 0).toLocaleString('en-IN')}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="px-3.5 py-3 bg-amber-500/[0.08] border-t border-amber-500/20 flex items-center justify-between text-[13.5px] font-bold">
+                  <span className="text-slate-700 dark:text-slate-200">Calculator Total</span>
+                  <span className="font-tabular text-amber-700 dark:text-amber-300 text-[16px]">
+                    ₹{Number(billPreviewTx.bill_total ?? billPreviewTx.amount ?? 0).toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-[12px] text-slate-500 dark:text-slate-400 px-1">
+                <span>Logged Transaction Amount</span>
+                <span className="font-bold font-tabular text-slate-900 dark:text-white">
+                  ₹{Number(billPreviewTx.amount || 0).toLocaleString('en-IN')}
+                </span>
+              </div>
             </div>
           </div>
         </div>
