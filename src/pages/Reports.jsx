@@ -1,16 +1,20 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { onValue } from 'firebase/database';
-import { userDataRef } from '../utils/userDb';
+import { onValue, get } from 'firebase/database';
+import { userDataRef, getCurrentUserProfile } from '../utils/userDb';
 import { matchesBankAccount, parseTxDate } from '../utils/analytics';
+import { exportMonthlyArchivePDF } from '../utils/statementExport';
 import { useTheme } from '../contexts/ThemeContext';
 import { useBankFilter } from '../contexts/BankFilterContext';
+import Swal from 'sweetalert2';
 import {
   LuArrowDownLeft,
   LuArrowUpRight,
   LuTrendingUp,
   LuActivity,
   LuDownload,
-  LuPrinter,
+  LuFileText,
+  LuCalendar,
+  LuLoader2,
   LuPieChart,
   LuCreditCard,
   LuBarChart3,
@@ -80,6 +84,11 @@ const Reports = () => {
   const [transactions, setTransactions] = useState([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [range, setRange] = useState('6M');
+  const [reportMonthValue, setReportMonthValue] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   const [hoveredIdx, setHoveredIdx] = useState(null);
   const [hoveredCumIdx, setHoveredCumIdx] = useState(null);
@@ -373,6 +382,69 @@ const Reports = () => {
     document.body.removeChild(link);
   };
 
+  const reportMonthLabel = useMemo(() => {
+    const [yStr, mStr] = (reportMonthValue || '').split('-');
+    const y = Number(yStr);
+    const mIdx = Number(mStr) - 1;
+    if (!y || Number.isNaN(mIdx) || mIdx < 0 || mIdx > 11) return 'Monthly Report';
+    return `${MONTH_NAMES[mIdx]} ${y}`;
+  }, [reportMonthValue]);
+
+  const handleDownloadMonthlyReportPDF = async () => {
+    const [yStr, mStr] = (reportMonthValue || '').split('-');
+    const year = Number(yStr);
+    const monthIndex = Number(mStr) - 1;
+    if (!year || Number.isNaN(monthIndex) || monthIndex < 0 || monthIndex > 11) return;
+
+    setIsGeneratingPdf(true);
+    try {
+      const [settingsSnap, tripsSnap, billsSnap] = await Promise.all([
+        get(userDataRef('dashboard_settings')),
+        get(userDataRef('trips_plans')),
+        get(userDataRef('bill_breakdowns'))
+      ]);
+
+      const settings = settingsSnap.exists() ? settingsSnap.val() : {};
+      const tripsRaw = tripsSnap.exists() ? tripsSnap.val() : {};
+      const billsRaw = billsSnap.exists() ? billsSnap.val() : {};
+
+      exportMonthlyArchivePDF({
+        historyData: transactions,
+        tripsRaw,
+        billsRaw,
+        selectedBank,
+        year,
+        monthIndex,
+        accountOffsets: settings.accountOffsets || {},
+        balanceOffset: typeof settings.balanceOffset === 'number' ? settings.balanceOffset : 0,
+        userProfile: getCurrentUserProfile()
+      });
+
+      Swal.fire({
+        title: 'Monthly PDF Ready',
+        text: `Downloaded complete ${reportMonthLabel} record (Transactions, Trips & Bills)`,
+        icon: 'success',
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 2800
+      });
+    } catch (err) {
+      console.error('Failed generating monthly archive PDF:', err);
+      Swal.fire({
+        title: 'PDF Export Error',
+        text: 'Could not generate the monthly PDF report. Please try again.',
+        icon: 'error',
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 2600
+      });
+    } finally {
+      setIsGeneratingPdf(false);
+    }
+  };
+
   if (!isLoaded) {
     return (
       <div className="w-full max-w-[1440px] mx-auto px-4 md:px-8 py-6 space-y-6">
@@ -480,20 +552,42 @@ const Reports = () => {
           <button
             type="button"
             onClick={handleExportCSV}
-            className="h-10 px-3.5 bg-white dark:bg-[#11151E] border border-slate-200/90 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 rounded-xl text-[13px] font-semibold flex items-center gap-2 shadow-sm dark:shadow-none cursor-pointer"
+            className="h-10 px-3.5 glass-subtle hover:border-amber-400/40 text-slate-700 dark:text-slate-200 rounded-full text-[13px] font-semibold flex items-center gap-2 cursor-pointer transition-all"
           >
             <LuDownload className="w-4 h-4 text-slate-500 dark:text-slate-400" />
             <span>CSV</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="h-10 px-3.5 bg-slate-900 dark:bg-white text-white dark:text-slate-950 rounded-xl text-[13px] font-bold flex items-center gap-2 shadow-sm cursor-pointer"
-          >
-            <LuPrinter className="w-4 h-4" />
-            <span>Print PDF</span>
-          </button>
+          {/* Month + Year Picker + Complete Monthly Record PDF Download */}
+          <div className="inline-flex items-center gap-1.5 p-1 rounded-full glass-subtle">
+            <label className="inline-flex items-center gap-1.5 pl-2.5 pr-1 h-8 cursor-pointer">
+              <LuCalendar className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
+              <input
+                type="month"
+                aria-label="Select month and year for PDF report"
+                value={reportMonthValue}
+                onChange={(e) => {
+                  if (e.target.value) setReportMonthValue(e.target.value);
+                }}
+                style={{ colorScheme: theme }}
+                className="bg-transparent text-[12.5px] font-bold text-slate-800 dark:text-slate-100 outline-none cursor-pointer"
+              />
+            </label>
+            <button
+              type="button"
+              disabled={isGeneratingPdf}
+              onClick={handleDownloadMonthlyReportPDF}
+              className="h-8 px-3.5 rounded-full glass-pill-gold hover:brightness-105 text-slate-950 text-[12.5px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-all"
+              title="Download complete monthly PDF including Transactions, Category Summary, Trips, and Bill Calculator breakdowns"
+            >
+              {isGeneratingPdf ? (
+                <LuLoader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <LuFileText className="w-3.5 h-3.5" />
+              )}
+              <span>{isGeneratingPdf ? 'Exporting...' : `PDF (${reportMonthLabel})`}</span>
+            </button>
+          </div>
         </div>
       </div>
 

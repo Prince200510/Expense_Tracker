@@ -423,9 +423,6 @@ const Download_Transaction = () => {
         aria-label="Account statement preview"
         className="glass-card rounded-3xl overflow-hidden"
       >
-        {/* Subtle burnished-gold architectural top rule */}
-        <div className="h-[3px] w-full bg-amber-600/85 dark:bg-amber-400/85" />
-
         {/* Statement Letterhead */}
         <div className="px-6 sm:px-8 pt-6 pb-5 border-b border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -507,7 +504,7 @@ const Download_Transaction = () => {
           </div>
 
           {/* Right: Accounting Balance Summary Ledger */}
-          <div className="md:col-span-6 bg-slate-50/80 dark:bg-[#0B0E15] border border-slate-200/80 dark:border-white/[0.07] border-l-[3px] border-l-amber-600 dark:border-l-amber-400 rounded-xl p-4">
+          <div className="md:col-span-6 bg-slate-50/80 dark:bg-[#0B0E15] border border-slate-200/80 dark:border-white/[0.07] rounded-xl p-4">
             <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 mb-2.5">
               Accounting Summary
             </div>

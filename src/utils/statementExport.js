@@ -243,30 +243,667 @@ export const buildStatementData = ({
   };
 };
 
-// Draw a crisp geometric CrownLedger mark in PDF vector coordinates
-const drawCrownMark = (doc, x, y) => {
-  doc.setDrawColor(180, 125, 24);
-  doc.setFillColor(180, 125, 24);
-  doc.setLineWidth(0.45);
-  // Crown polygon lines
-  doc.lines(
-    [
-      [1.2, -4.2],
-      [2.1, 2.0],
-      [1.7, -3.2],
-      [1.7, 3.2],
-      [2.1, -2.0],
-      [1.2, 4.2],
-      [-10.0, 0]
-    ],
-    x,
-    y + 5.2,
-    [1, 1],
-    'FD',
-    true
+const formatIndianDate = (dateObj = new Date()) => {
+  const dd = String(dateObj.getDate()).padStart(2, '0');
+  const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const yyyy = dateObj.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+};
+
+const formatIsoToIndianDate = (isoStr) => {
+  if (!isoStr || typeof isoStr !== 'string') return '—';
+  const parts = isoStr.split('-');
+  if (parts.length !== 3) return isoStr;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+};
+
+const toSafeIndianDate = (dateStr) => {
+  if (!dateStr) return '—';
+  const raw = String(dateStr).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return formatIsoToIndianDate(raw);
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) return raw;
+  const parsed = parseTxDate(raw);
+  if (!Number.isNaN(parsed.getTime())) return formatIndianDate(parsed);
+  return raw;
+};
+
+// Shared Corporate Grid PDF Engine (Light white paper, ZERO golden strips/bars, exact uniform 182mm table width)
+const renderCleanGridReportPDF = ({
+  statement,
+  userProfile = {},
+  reportTitle = 'Statement of Account',
+  periodLabel,
+  startDateIndian,
+  endDateIndian,
+  selectedTypeLabel = 'All Types',
+  tripsForPeriod = null, // array or null (null = omit section in simple statement)
+  billsForPeriod = null, // array or null
+  fileName
+}) => {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 14;
+  const tableW = pageWidth - marginX * 2; // Exact 182mm across EVERY table
+
+  const now = new Date();
+  const downloadedDate = formatIndianDate(now);
+  const downloadedTime = getCurrentTime12Hour(now);
+  const downloadedStamp = `${downloadedDate}, ${downloadedTime}`;
+  const holderName = userProfile.fullName || userProfile.username || 'Account Holder';
+  const contactLine = [userProfile.email, userProfile.phone].filter(Boolean).join(' | ') || '—';
+
+  // Color palette matching crisp corporate accounting sheet (NO golden strips or vertical lines)
+  const HEADER_NAVY = [31, 78, 120]; // #1F4E78 classic financial report blue
+  const SUB_HEADER_SLATE = [241, 245, 249]; // #F1F5F9
+  const SUB_HEADER_CREAM = [254, 246, 224]; // #FEF6E0 soft warm cream (matches reference)
+  const TOTAL_TINT = [235, 242, 250]; // #EBF2FA pale ice-blue totals row
+  const GRID_BORDER = [203, 213, 225]; // #CBD5E1 clean hairline grid
+  const INK_DARK = [15, 23, 42];
+  const INK_MUTED = [71, 85, 105];
+
+  const ensureSpace = (currentY, neededHeight) => {
+    if (currentY + neededHeight > pageHeight - 20) {
+      doc.addPage();
+      return 16;
+    }
+    return currentY;
+  };
+
+  const drawSectionHeading = (label, yPos) => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(INK_DARK[0], INK_DARK[1], INK_DARK[2]);
+    doc.text(label, marginX, yPos);
+    return yPos + 2.5;
+  };
+
+  // 1. Clean Light Document Title (Zero top colored strip)
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15);
+  doc.setTextColor(HEADER_NAVY[0], HEADER_NAVY[1], HEADER_NAVY[2]);
+  doc.text('CrownLedger', marginX, 15);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(INK_MUTED[0], INK_MUTED[1], INK_MUTED[2]);
+  doc.text(reportTitle, marginX, 19.8);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(INK_DARK[0], INK_DARK[1], INK_DARK[2]);
+  doc.text(periodLabel, pageWidth - marginX, 15, { align: 'right' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(INK_MUTED[0], INK_MUTED[1], INK_MUTED[2]);
+  doc.text(`Downloaded: ${downloadedStamp}`, pageWidth - marginX, 19.8, { align: 'right' });
+
+  // 2. Top Grid 1: Reporting Period & Scope (Exact 182mm width, pale slate header)
+  doc.autoTable({
+    head: [['Starting Date', 'Ending Date', 'Bank / Account Scope', 'Downloaded On (12h)']],
+    body: [[startDateIndian, endDateIndian, statement.bankDisplayName, downloadedStamp]],
+    startY: 23.5,
+    margin: { left: marginX, right: marginX },
+    tableWidth: tableW,
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 8.2,
+      cellPadding: { top: 2.6, bottom: 2.6, left: 3, right: 3 },
+      textColor: INK_DARK,
+      lineColor: GRID_BORDER,
+      lineWidth: 0.25,
+      halign: 'center',
+      valign: 'middle'
+    },
+    headStyles: {
+      fillColor: SUB_HEADER_SLATE,
+      textColor: INK_MUTED,
+      fontStyle: 'bold',
+      fontSize: 7.5
+    },
+    bodyStyles: {
+      fillColor: [255, 255, 255],
+      fontStyle: 'bold'
+    },
+    columnStyles: {
+      0: { cellWidth: 34 },
+      1: { cellWidth: 34 },
+      2: { cellWidth: 62 },
+      3: { cellWidth: 52 }
+    }
+  });
+
+  // 3. Top Grid 2: Account Holder & Financial Summary (Exact 182mm width, pale cream header)
+  let nextY = (doc.lastAutoTable?.finalY || 38) + 4.5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(INK_DARK[0], INK_DARK[1], INK_DARK[2]);
+  doc.text('Account & Summary', marginX, nextY);
+
+  doc.autoTable({
+    head: [['Account Holder', 'Email / Contact', 'Opening Bal.', 'Total Credits', 'Total Debits', 'Closing Bal.']],
+    body: [[
+      holderName,
+      contactLine,
+      formatInrPdf(statement.openingBalance),
+      formatInrPdf(statement.totalCredits, { signed: true }),
+      statement.totalDebits > 0 ? `-Rs. ${statement.totalDebits.toLocaleString('en-IN')}` : 'Rs. 0',
+      formatInrPdf(statement.closingBalance)
+    ]],
+    startY: nextY + 2,
+    margin: { left: marginX, right: marginX },
+    tableWidth: tableW,
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 8,
+      cellPadding: { top: 2.5, bottom: 2.5, left: 2.5, right: 2.5 },
+      textColor: INK_DARK,
+      lineColor: GRID_BORDER,
+      lineWidth: 0.25,
+      valign: 'middle'
+    },
+    headStyles: {
+      fillColor: SUB_HEADER_CREAM,
+      textColor: INK_DARK,
+      fontStyle: 'bold',
+      fontSize: 7.4
+    },
+    bodyStyles: {
+      fillColor: [255, 255, 255]
+    },
+    columnStyles: {
+      0: { cellWidth: 32, fontStyle: 'bold' },
+      1: { cellWidth: 46, textColor: INK_MUTED, fontSize: 7.4 },
+      2: { cellWidth: 26, halign: 'right', fontStyle: 'bold' },
+      3: { cellWidth: 26, halign: 'right', fontStyle: 'bold', textColor: [5, 122, 85] },
+      4: { cellWidth: 26, halign: 'right', fontStyle: 'bold', textColor: [190, 18, 60] },
+      5: { cellWidth: 26, halign: 'right', fontStyle: 'bold' }
+    },
+    didParseCell: (data) => {
+      if (data.section === 'head' && data.column.index >= 2) {
+        data.cell.styles.halign = 'right';
+      }
+    }
+  });
+
+  // 4. SECTION 1: EXPENSE & TRANSACTION DETAILS (Exact 182mm width, corporate blue header + grid)
+  nextY = ensureSpace((doc.lastAutoTable?.finalY || 60) + 7, 26);
+  const txTableStartY = drawSectionHeading(
+    `Expense & Transaction Details (${statement.ledgerRows.length} entries · ${selectedTypeLabel})`,
+    nextY
   );
-  // Base bar
-  doc.roundedRect(x + 0.5, y + 6.0, 9.0, 1.0, 0.4, 0.4, 'F');
+
+  const txBody = [];
+  if (statement.openingBalance !== 0) {
+    txBody.push([
+      startDateIndian,
+      'Opening Balance Brought Forward',
+      'Balance B/F',
+      statement.selectedBankObj ? statement.selectedBankObj.shortName : 'All',
+      '—',
+      '—',
+      formatInrPdf(statement.openingBalance)
+    ]);
+  }
+
+  if (statement.ledgerRows.length > 0) {
+    statement.ledgerRows.forEach((row) => {
+      const dateAndTime = row.time ? `${toSafeIndianDate(row.date)}\n${row.time}` : toSafeIndianDate(row.date);
+      const descText = row.note ? `${row.particulars}\n${row.note}` : row.particulars;
+      const catMode = row.isTransfer
+        ? 'Transfer'
+        : `${row.category}\n${row.method}`;
+      txBody.push([
+        dateAndTime,
+        descText,
+        catMode,
+        row.accountLabel,
+        row.debit > 0 ? formatInrPdf(row.debit) : '—',
+        row.credit > 0 ? formatInrPdf(row.credit) : '—',
+        formatInrPdf(row.runningBalance)
+      ]);
+    });
+  } else {
+    txBody.push([
+      {
+        content: `No transactions recorded for ${periodLabel}.`,
+        colSpan: 7,
+        styles: { halign: 'center', fontStyle: 'italic', textColor: INK_MUTED }
+      }
+    ]);
+  }
+
+  doc.autoTable({
+    head: [['Date & Time', 'Description / Title', 'Category & Mode', 'Bank', 'Debit (Dr)', 'Credit (Cr)', 'Balance']],
+    body: txBody,
+    foot: [[
+      { content: `Transaction Totals (${statement.ledgerRows.length} entries)`, colSpan: 4, styles: { halign: 'right' } },
+      statement.totalDebits > 0 ? formatInrPdf(statement.totalDebits) : 'Rs. 0',
+      statement.totalCredits > 0 ? formatInrPdf(statement.totalCredits) : 'Rs. 0',
+      formatInrPdf(statement.closingBalance)
+    ]],
+    showFoot: 'lastPage',
+    startY: txTableStartY,
+    margin: { left: marginX, right: marginX, bottom: 18 },
+    tableWidth: tableW,
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 7.8,
+      cellPadding: { top: 2.5, bottom: 2.5, left: 2.2, right: 2.2 },
+      textColor: INK_DARK,
+      lineColor: GRID_BORDER,
+      lineWidth: 0.22,
+      valign: 'middle'
+    },
+    headStyles: {
+      fillColor: HEADER_NAVY,
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 7.6,
+      cellPadding: { top: 2.8, bottom: 2.8, left: 2.2, right: 2.2 }
+    },
+    footStyles: {
+      fillColor: TOTAL_TINT,
+      textColor: INK_DARK,
+      fontStyle: 'bold',
+      fontSize: 8,
+      lineColor: [148, 163, 184],
+      lineWidth: 0.3
+    },
+    alternateRowStyles: {
+      fillColor: [250, 252, 255]
+    },
+    columnStyles: {
+      0: { cellWidth: 25 },
+      1: { cellWidth: 44 },
+      2: { cellWidth: 32, textColor: INK_MUTED, fontSize: 7.4 },
+      3: { cellWidth: 19, fontSize: 7.4 },
+      4: { cellWidth: 20.5, halign: 'right' },
+      5: { cellWidth: 20.5, halign: 'right' },
+      6: { cellWidth: 21, halign: 'right', fontStyle: 'bold' }
+    },
+    didParseCell: (data) => {
+      if (data.section === 'head' && [4, 5, 6].includes(data.column.index)) {
+        data.cell.styles.halign = 'right';
+      }
+      if (data.section === 'foot') {
+        if (data.column.index === 4) {
+          data.cell.styles.halign = 'right';
+          data.cell.styles.textColor = [190, 18, 60];
+        } else if (data.column.index === 5) {
+          data.cell.styles.halign = 'right';
+          data.cell.styles.textColor = [5, 122, 85];
+        } else if (data.column.index === 6) {
+          data.cell.styles.halign = 'right';
+        }
+      }
+      if (data.section === 'body' && statement.ledgerRows.length > 0) {
+        const hasOpeningRow = statement.openingBalance !== 0;
+        const rowIndex = hasOpeningRow ? data.row.index - 1 : data.row.index;
+        if (hasOpeningRow && data.row.index === 0) {
+          data.cell.styles.fontStyle = 'italic';
+          data.cell.styles.fillColor = [248, 250, 252];
+        } else if (rowIndex >= 0) {
+          const row = statement.ledgerRows[rowIndex];
+          if (data.column.index === 4) {
+            if (row?.debit > 0) {
+              data.cell.styles.textColor = [190, 18, 60];
+              data.cell.styles.fontStyle = 'bold';
+            } else {
+              data.cell.styles.textColor = [180, 190, 205];
+            }
+          }
+          if (data.column.index === 5) {
+            if (row?.credit > 0) {
+              data.cell.styles.textColor = [5, 122, 85];
+              data.cell.styles.fontStyle = 'bold';
+            } else {
+              data.cell.styles.textColor = [180, 190, 205];
+            }
+          }
+        }
+      }
+    }
+  });
+
+  // 5. SECTION 2: CATEGORY SUMMARY (Exact 182mm width)
+  if (statement.categoryBreakdown.length > 0) {
+    nextY = ensureSpace((doc.lastAutoTable?.finalY || 120) + 8, 28);
+    const catStartY = drawSectionHeading('Category Summary (Expenses)', nextY);
+    const totalCatTx = statement.categoryBreakdown.reduce((s, c) => s + c.count, 0);
+    const totalCatAmt = statement.categoryBreakdown.reduce((s, c) => s + c.amount, 0);
+
+    doc.autoTable({
+      head: [['Category', 'Entries', 'Total Spent (INR)', 'Average / Entry', 'Share (%)']],
+      body: statement.categoryBreakdown.map((c) => [
+        c.category,
+        String(c.count),
+        formatInrPdf(c.amount),
+        formatInrPdf(c.count > 0 ? c.amount / c.count : 0),
+        `${c.sharePct}%`
+      ]),
+      foot: [[
+        'Category Totals',
+        String(totalCatTx),
+        formatInrPdf(totalCatAmt),
+        formatInrPdf(totalCatTx > 0 ? totalCatAmt / totalCatTx : 0),
+        '100%'
+      ]],
+      showFoot: 'lastPage',
+      startY: catStartY,
+      margin: { left: marginX, right: marginX, bottom: 18 },
+      tableWidth: tableW,
+      theme: 'grid',
+      styles: {
+        font: 'helvetica',
+        fontSize: 7.9,
+        cellPadding: { top: 2.4, bottom: 2.4, left: 2.5, right: 2.5 },
+        textColor: INK_DARK,
+        lineColor: GRID_BORDER,
+        lineWidth: 0.22,
+        valign: 'middle'
+      },
+      headStyles: {
+        fillColor: HEADER_NAVY,
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: 7.6
+      },
+      footStyles: {
+        fillColor: TOTAL_TINT,
+        textColor: INK_DARK,
+        fontStyle: 'bold',
+        fontSize: 8,
+        lineColor: [148, 163, 184],
+        lineWidth: 0.3
+      },
+      alternateRowStyles: {
+        fillColor: [250, 252, 255]
+      },
+      columnStyles: {
+        0: { cellWidth: 64, fontStyle: 'bold' },
+        1: { cellWidth: 22, halign: 'center' },
+        2: { cellWidth: 34, halign: 'right', fontStyle: 'bold', textColor: [190, 18, 60] },
+        3: { cellWidth: 34, halign: 'right', textColor: INK_MUTED },
+        4: { cellWidth: 28, halign: 'right' }
+      },
+      didParseCell: (data) => {
+        if (data.section === 'head' || data.section === 'foot') {
+          if (data.column.index === 1) data.cell.styles.halign = 'center';
+          if (data.column.index >= 2) data.cell.styles.halign = 'right';
+        }
+      }
+    });
+  }
+
+  // 6. SECTION 3: TRIPS & PLANNED EVENTS (Exact 182mm width — included when tripsForPeriod is passed)
+  if (Array.isArray(tripsForPeriod)) {
+    nextY = ensureSpace((doc.lastAutoTable?.finalY || 140) + 8, 28);
+    const tripsStartY = drawSectionHeading(
+      `Trips & Planned Events (${tripsForPeriod.length} ${tripsForPeriod.length === 1 ? 'trip' : 'trips'})`,
+      nextY
+    );
+
+    const tripRows = [];
+    let tripsTotalSpend = 0;
+    let tripsItemCount = 0;
+
+    if (tripsForPeriod.length > 0) {
+      tripsForPeriod.forEach((trip) => {
+        const tripDateDisp =
+          trip.endDate && trip.endDate !== trip.startDate
+            ? `${formatIsoToIndianDate(trip.startDate)} - ${formatIsoToIndianDate(trip.endDate)}`
+            : formatIsoToIndianDate(trip.startDate);
+        const tripTimeDisp = trip.startTime ? formatTime12Hour(trip.startTime) : '';
+        const tripHeaderText = [
+          trip.title,
+          trip.location ? `(${trip.location})` : '',
+          `${tripDateDisp}${tripTimeDisp ? ` · ${tripTimeDisp}` : ''}`
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        if (trip.linkedItems.length > 0) {
+          trip.linkedItems.forEach((item, idx) => {
+            const bank = getBankById(item.bank_id);
+            const wasRenamed =
+              item.customTitle.trim().toLowerCase() !== item.originalPurpose.trim().toLowerCase();
+            const titleAndNote = [
+              item.customTitle,
+              wasRenamed ? `[Main: ${item.originalPurpose}]` : '',
+              item.customNote || ''
+            ]
+              .filter(Boolean)
+              .join('\n');
+            const dtStr = item.time
+              ? `${toSafeIndianDate(item.date)}\n${formatTime12Hour(item.time)}`
+              : toSafeIndianDate(item.date);
+            const sign = item.type === 'credit' ? '+' : item.type === 'transfer' ? '' : '-';
+
+            if (item.type === 'debit') tripsTotalSpend += item.amount;
+            tripsItemCount += 1;
+
+            tripRows.push([
+              idx === 0 ? tripHeaderText : '↳ ' + trip.title,
+              titleAndNote,
+              `${item.category}\n${bank?.shortName || 'Bank'} · ${item.payment_method}`,
+              dtStr,
+              item.type.toUpperCase(),
+              `${sign}${formatInrPdf(item.amount)}`
+            ]);
+          });
+        } else {
+          tripRows.push([
+            tripHeaderText,
+            trip.description || 'No linked transactions yet',
+            '—',
+            tripDateDisp,
+            'PLAN',
+            'Rs. 0'
+          ]);
+        }
+      });
+    } else {
+      tripRows.push([
+        {
+          content: `No trips or planned events recorded for ${periodLabel}.`,
+          colSpan: 6,
+          styles: { halign: 'center', fontStyle: 'italic', textColor: INK_MUTED }
+        }
+      ]);
+    }
+
+    doc.autoTable({
+      head: [['Trip / Event', 'Item Title & Note', 'Category & Bank', 'Date & Time', 'Type', 'Amount (INR)']],
+      body: tripRows,
+      foot: [[
+        {
+          content: `Trips Expense Total (${tripsForPeriod.length} trips · ${tripsItemCount} linked items)`,
+          colSpan: 5,
+          styles: { halign: 'right' }
+        },
+        formatInrPdf(tripsTotalSpend)
+      ]],
+      showFoot: 'lastPage',
+      startY: tripsStartY,
+      margin: { left: marginX, right: marginX, bottom: 18 },
+      tableWidth: tableW,
+      theme: 'grid',
+      styles: {
+        font: 'helvetica',
+        fontSize: 7.7,
+        cellPadding: { top: 2.4, bottom: 2.4, left: 2.2, right: 2.2 },
+        textColor: INK_DARK,
+        lineColor: GRID_BORDER,
+        lineWidth: 0.22,
+        valign: 'middle'
+      },
+      headStyles: {
+        fillColor: HEADER_NAVY,
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: 7.6
+      },
+      footStyles: {
+        fillColor: TOTAL_TINT,
+        textColor: INK_DARK,
+        fontStyle: 'bold',
+        fontSize: 8,
+        lineColor: [148, 163, 184],
+        lineWidth: 0.3
+      },
+      alternateRowStyles: {
+        fillColor: [250, 252, 255]
+      },
+      columnStyles: {
+        0: { cellWidth: 38, fontStyle: 'bold' },
+        1: { cellWidth: 48 },
+        2: { cellWidth: 34, textColor: INK_MUTED, fontSize: 7.3 },
+        3: { cellWidth: 25 },
+        4: { cellWidth: 14, halign: 'center', fontSize: 7.2 },
+        5: { cellWidth: 23, halign: 'right', fontStyle: 'bold' }
+      },
+      didParseCell: (data) => {
+        if ((data.section === 'head' || data.section === 'foot') && data.column.index === 5) {
+          data.cell.styles.halign = 'right';
+        }
+        if (data.section === 'body' && data.column.index === 5 && typeof data.cell.raw === 'string') {
+          if (data.cell.raw.startsWith('-')) data.cell.styles.textColor = [190, 18, 60];
+          else if (data.cell.raw.startsWith('+')) data.cell.styles.textColor = [5, 122, 85];
+        }
+      }
+    });
+  }
+
+  // 7. SECTION 4: BILL CALCULATOR ITEMIZED BREAKDOWNS (Exact 182mm width)
+  if (Array.isArray(billsForPeriod)) {
+    nextY = ensureSpace((doc.lastAutoTable?.finalY || 160) + 8, 28);
+    const billsStartY = drawSectionHeading(
+      `Bill Calculator — Itemized Breakdowns (${billsForPeriod.length} ${billsForPeriod.length === 1 ? 'bill' : 'bills'})`,
+      nextY
+    );
+
+    const billRows = [];
+    let totalBillQty = 0;
+    let totalBillAmount = 0;
+    let totalProductLines = 0;
+
+    if (billsForPeriod.length > 0) {
+      billsForPeriod.forEach((bill) => {
+        const items = Array.isArray(bill.items) ? bill.items : [];
+        const billHeadingCell = `${bill.heading}\n${toSafeIndianDate(bill.date)}${bill.note ? ` · ${bill.note}` : ''}`;
+
+        items.forEach((it, idx) => {
+          const qtyNum = Number(it.qty || 0);
+          const priceNum = Number(it.price || 0);
+          const subNum = Number(it.subtotal ?? qtyNum * priceNum);
+          totalBillQty = Number((totalBillQty + qtyNum).toFixed(2));
+          totalBillAmount = Number((totalBillAmount + subNum).toFixed(2));
+          totalProductLines += 1;
+
+          billRows.push([
+            idx === 0 ? billHeadingCell : `↳ ${bill.heading}`,
+            it.name || `Item ${idx + 1}`,
+            String(qtyNum),
+            formatInrPdf(priceNum),
+            formatInrPdf(subNum)
+          ]);
+        });
+      });
+    } else {
+      billRows.push([
+        {
+          content: `No Bill Calculator itemized breakdowns recorded for ${periodLabel}.`,
+          colSpan: 5,
+          styles: { halign: 'center', fontStyle: 'italic', textColor: INK_MUTED }
+        }
+      ]);
+    }
+
+    doc.autoTable({
+      head: [['Bill Heading & Date', 'Product Name', 'Qty', 'Unit Price (INR)', 'Line Total (INR)']],
+      body: billRows,
+      foot: [[
+        {
+          content: `Itemized Bills Total (${billsForPeriod.length} bills · ${totalProductLines} products)`,
+          colSpan: 2,
+          styles: { halign: 'right' }
+        },
+        String(totalBillQty),
+        '—',
+        formatInrPdf(totalBillAmount)
+      ]],
+      showFoot: 'lastPage',
+      startY: billsStartY,
+      margin: { left: marginX, right: marginX, bottom: 18 },
+      tableWidth: tableW,
+      theme: 'grid',
+      styles: {
+        font: 'helvetica',
+        fontSize: 7.8,
+        cellPadding: { top: 2.4, bottom: 2.4, left: 2.5, right: 2.5 },
+        textColor: INK_DARK,
+        lineColor: GRID_BORDER,
+        lineWidth: 0.22,
+        valign: 'middle'
+      },
+      headStyles: {
+        fillColor: HEADER_NAVY,
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: 7.6
+      },
+      footStyles: {
+        fillColor: TOTAL_TINT,
+        textColor: INK_DARK,
+        fontStyle: 'bold',
+        fontSize: 8,
+        lineColor: [148, 163, 184],
+        lineWidth: 0.3
+      },
+      alternateRowStyles: {
+        fillColor: [250, 252, 255]
+      },
+      columnStyles: {
+        0: { cellWidth: 46, fontStyle: 'bold' },
+        1: { cellWidth: 58 },
+        2: { cellWidth: 18, halign: 'center' },
+        3: { cellWidth: 28, halign: 'right', textColor: INK_MUTED },
+        4: { cellWidth: 32, halign: 'right', fontStyle: 'bold' }
+      },
+      didParseCell: (data) => {
+        if (data.section === 'head' || data.section === 'foot') {
+          if (data.column.index === 2) data.cell.styles.halign = 'center';
+          if (data.column.index >= 3) data.cell.styles.halign = 'right';
+        }
+      }
+    });
+  }
+
+  // 8. Clean Minimal Footer Across Every Page
+  const totalPages = doc.internal.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p += 1) {
+    doc.setPage(p);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.25);
+    doc.line(marginX, pageHeight - 12, pageWidth - marginX, pageHeight - 12);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.4);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      `CrownLedger · ${statement.bankDisplayName} · ${periodLabel} · Downloaded ${downloadedStamp}`,
+      marginX,
+      pageHeight - 7.5
+    );
+    doc.text(`Page ${p} of ${totalPages}`, pageWidth - marginX, pageHeight - 7.5, { align: 'right' });
+  }
+
+  doc.save(fileName);
 };
 
 export const exportStatementPDF = ({
@@ -276,402 +913,166 @@ export const exportStatementPDF = ({
   selectedTypeLabel = 'All Types',
   fileSlug
 }) => {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const marginX = 14;
-  const contentWidth = pageWidth - marginX * 2;
+  const firstRowDate =
+    statement.ledgerRows.length > 0 ? toSafeIndianDate(statement.ledgerRows[0].date) : '—';
+  const lastRowDate =
+    statement.ledgerRows.length > 0
+      ? toSafeIndianDate(statement.ledgerRows[statement.ledgerRows.length - 1].date)
+      : '—';
 
-  const holderName = userProfile.fullName || userProfile.username || 'Account Holder';
-  const generatedDate = new Date().toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric'
+  renderCleanGridReportPDF({
+    statement,
+    userProfile,
+    reportTitle: 'Account Statement',
+    periodLabel,
+    startDateIndian: firstRowDate,
+    endDateIndian: lastRowDate,
+    selectedTypeLabel,
+    tripsForPeriod: null,
+    billsForPeriod: null,
+    fileName: `CrownLedger_${fileSlug}.pdf`
   });
-  const generatedTime = getCurrentTime12Hour(new Date());
-  const refCode = `CL-${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${
-    statement.selectedBankObj ? statement.selectedBankObj.id.slice(0, 4).toUpperCase() : 'ALL'
-  }`;
+};
 
-  // 1. Subtle architectural burnished-gold top edge rule (editorial, NOT dark AI slab)
-  doc.setFillColor(186, 130, 28);
-  doc.rect(0, 0, pageWidth, 1.6, 'F');
-
-  // 2. Clean White Letterhead Header
-  drawCrownMark(doc, marginX, 9.5);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(17);
-  doc.setTextColor(15, 23, 42);
-  doc.text('CrownLedger', marginX + 13, 14.5);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.2);
-  doc.setTextColor(100, 116, 139);
-  doc.text('PRIVATE ACCOUNT STATEMENT', marginX + 13, 19);
-
-  // Right-aligned statement reference metadata
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(15, 23, 42);
-  doc.text('STATEMENT OF ACCOUNT', pageWidth - marginX, 13.5, { align: 'right' });
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(71, 85, 105);
-  doc.text(`Ref: ${refCode}   |   Currency: INR`, pageWidth - marginX, 18.5, { align: 'right' });
-  doc.text(`Generated: ${generatedDate}, ${generatedTime}`, pageWidth - marginX, 22.8, { align: 'right' });
-
-  // Clean divider below letterhead
-  doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.35);
-  doc.line(marginX, 26.5, pageWidth - marginX, 26.5);
-
-  // 3. Two-Column Account Details (Left) & Accounting Balance Summary (Right)
-  const infoY = 32;
-  const colGap = 8;
-  const leftW = contentWidth * 0.48;
-  const rightX = marginX + leftW + colGap;
-  const rightW = contentWidth - leftW - colGap;
-
-  // Left Column: Account Details
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.5);
-  doc.setTextColor(148, 163, 184);
-  doc.text('ACCOUNT DETAILS', marginX, infoY);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
-  doc.setTextColor(15, 23, 42);
-  doc.text(statement.bankDisplayName, marginX, infoY + 6.5);
-
-  const detailRows = [
-    ['Account Holder', holderName],
-    ['Statement Period', periodLabel],
-    ['Transaction Filter', selectedTypeLabel]
-  ];
-  if (userProfile.email) detailRows.push(['Email', userProfile.email]);
-  if (userProfile.phone) detailRows.push(['Contact', userProfile.phone]);
-
-  let dy = infoY + 12.5;
-  detailRows.forEach(([lbl, val]) => {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.2);
-    doc.setTextColor(100, 116, 139);
-    doc.text(lbl, marginX, dy);
-
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(30, 41, 59);
-    doc.text(String(val), marginX + 32, dy);
-    dy += 5.2;
-  });
-
-  // Right Column: Tabular Accounting Balance Summary (clean lined ledger box)
-  const summaryBoxH = 38.5;
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(226, 232, 240);
-  doc.setLineWidth(0.25);
-  doc.rect(rightX, infoY - 3, rightW, summaryBoxH, 'FD');
-
-  // Thin gold left accent border on summary ledger
-  doc.setFillColor(186, 130, 28);
-  doc.rect(rightX, infoY - 3, 1.1, summaryBoxH, 'F');
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.5);
-  doc.setTextColor(100, 116, 139);
-  doc.text('ACCOUNTING SUMMARY', rightX + 4.5, infoY + 1.5);
-
-  const summaryItems = [
-    {
-      label: 'Opening Balance',
-      val: formatInrPdf(statement.openingBalance),
-      color: [51, 65, 85]
-    },
-    {
-      label: `Total Credits (${statement.creditCount})`,
-      val: formatInrPdf(statement.totalCredits, { signed: true }),
-      color: [5, 122, 85]
-    },
-    {
-      label: `Total Debits (${statement.debitCount})`,
-      val: statement.totalDebits > 0 ? `-Rs. ${statement.totalDebits.toLocaleString('en-IN')}` : 'Rs. 0',
-      color: [190, 18, 60]
-    },
-    {
-      label: 'Net Period Movement',
-      val: formatInrPdf(statement.netMovement, { signed: true }),
-      color: statement.netMovement >= 0 ? [5, 122, 85] : [190, 18, 60]
-    }
+export const exportMonthlyArchivePDF = ({
+  historyData = [],
+  tripsRaw = {},
+  billsRaw = {},
+  selectedBank = 'ALL',
+  year,
+  monthIndex, // 0..11
+  accountOffsets = {},
+  balanceOffset = 0,
+  userProfile = {}
+}) => {
+  const FULL_MONTHS = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
   ];
 
-  let sy = infoY + 7.5;
-  summaryItems.forEach((item) => {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.2);
-    doc.setTextColor(71, 85, 105);
-    doc.text(item.label, rightX + 4.5, sy);
-
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(item.color[0], item.color[1], item.color[2]);
-    doc.text(item.val, rightX + rightW - 4, sy, { align: 'right' });
-    sy += 5.3;
+  const statement = buildStatementData({
+    historyData,
+    selectedBank,
+    selectedYear: String(year),
+    selectedMonth: String(monthIndex),
+    selectedType: 'ALL',
+    accountOffsets,
+    balanceOffset
   });
 
-  // Hairline rule before Closing Balance
-  doc.setDrawColor(203, 213, 225);
-  doc.line(rightX + 4.5, sy - 2.2, rightX + rightW - 4, sy - 2.2);
+  const periodStartObj = new Date(year, monthIndex, 1, 0, 0, 0, 0);
+  const periodEndObj = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
+  const startDateIndian = formatIndianDate(periodStartObj);
+  const endDateIndian = formatIndianDate(periodEndObj);
+  const periodLabel = `${FULL_MONTHS[monthIndex]} ${year}`;
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.2);
-  doc.setTextColor(15, 23, 42);
-  doc.text('Closing Balance', rightX + 4.5, sy + 2.8);
-  doc.text(formatInrPdf(statement.closingBalance), rightX + rightW - 4, sy + 2.8, { align: 'right' });
-
-  // 4. Ledger Table Section Heading
-  const tableTitleY = Math.max(dy, infoY + summaryBoxH) + 5;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  doc.setTextColor(15, 23, 42);
-  doc.text(`TRANSACTION LEDGER (${statement.ledgerRows.length} ENTRIES)`, marginX, tableTitleY);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.8);
-  doc.setTextColor(100, 116, 139);
-  doc.text('Chronological order · All amounts in INR', pageWidth - marginX, tableTitleY, { align: 'right' });
-
-  // Build table body (include Opening Balance line if non-zero)
-  const tableBody = [];
-  if (statement.openingBalance !== 0) {
-    tableBody.push([
-      { content: '—', styles: { textColor: [148, 163, 184] } },
-      { content: 'Opening Balance Brought Forward', styles: { fontStyle: 'italic', textColor: [71, 85, 105] } },
-      { content: 'Balance B/F', styles: { textColor: [148, 163, 184] } },
-      { content: '', styles: { halign: 'right' } },
-      { content: '', styles: { halign: 'right' } },
-      {
-        content: formatInrPdf(statement.openingBalance),
-        styles: { halign: 'right', fontStyle: 'bold', textColor: [51, 65, 85] }
-      }
-    ]);
-  }
-
-  statement.ledgerRows.forEach((row) => {
-    const particularsText = row.note ? `${row.particulars}\n${row.note}` : row.particulars;
-    const catModeText = row.isTransfer
-      ? `Transfer · ${row.accountLabel}`
-      : `${row.category} · ${row.method}${statement.selectedBank === 'ALL' ? ` (${row.accountLabel})` : ''}`;
-
-    tableBody.push([
-      row.date,
-      particularsText,
-      catModeText,
-      row.debit > 0 ? formatInrPdf(row.debit) : '—',
-      row.credit > 0 ? formatInrPdf(row.credit) : '—',
-      formatInrPdf(row.runningBalance)
-    ]);
+  // Build main tx map so trips resolve live amounts/categories cleanly
+  const mainTxById = {};
+  (historyData || []).forEach((tx) => {
+    if (tx?.id) mainTxById[tx.id] = tx;
   });
 
-  doc.autoTable({
-    head: [['Date', 'Particulars', 'Category & Mode', 'Debit (Dr)', 'Credit (Cr)', 'Balance']],
-    body: tableBody,
-    foot: [[
-      '',
-      `TOTALS (${statement.ledgerRows.length} entries)`,
-      '',
-      statement.totalDebits > 0 ? formatInrPdf(statement.totalDebits) : 'Rs. 0',
-      statement.totalCredits > 0 ? formatInrPdf(statement.totalCredits) : 'Rs. 0',
-      formatInrPdf(statement.closingBalance)
-    ]],
-    showFoot: 'lastPage',
-    startY: tableTitleY + 3,
-    margin: { left: marginX, right: marginX, bottom: 20 },
-    theme: 'plain',
-    styles: {
-      font: 'helvetica',
-      fontSize: 8.2,
-      cellPadding: { top: 3.2, bottom: 3.2, left: 2.5, right: 2.5 },
-      textColor: [30, 41, 59],
-      lineColor: [226, 232, 240],
-      lineWidth: { bottom: 0.2, top: 0, left: 0, right: 0 },
-      valign: 'middle'
-    },
-    headStyles: {
-      fillColor: [15, 23, 42],
-      textColor: [255, 255, 255],
-      fontStyle: 'bold',
-      fontSize: 8,
-      cellPadding: { top: 3.4, bottom: 3.4, left: 2.5, right: 2.5 }
-    },
-    footStyles: {
-      fillColor: [241, 245, 249],
-      textColor: [15, 23, 42],
-      fontStyle: 'bold',
-      fontSize: 8.4,
-      lineColor: [148, 163, 184],
-      lineWidth: { top: 0.45, bottom: 0.6, left: 0, right: 0 },
-      cellPadding: { top: 3.6, bottom: 3.6, left: 2.5, right: 2.5 }
-    },
-    alternateRowStyles: {
-      fillColor: [250, 251, 253]
-    },
-    columnStyles: {
-      0: { cellWidth: 21 },
-      1: { cellWidth: 48 },
-      2: { cellWidth: 44, textColor: [71, 85, 105], fontSize: 7.7 },
-      3: { cellWidth: 23, halign: 'right' },
-      4: { cellWidth: 23, halign: 'right' },
-      5: { cellWidth: 23, halign: 'right', fontStyle: 'bold' }
-    },
-    didParseCell: (data) => {
-      if (data.section === 'head' && [3, 4, 5].includes(data.column.index)) {
-        data.cell.styles.halign = 'right';
-      }
-      if (data.section === 'foot') {
-        if (data.column.index === 3) {
-          data.cell.styles.halign = 'right';
-          data.cell.styles.textColor = [190, 18, 60];
-        } else if (data.column.index === 4) {
-          data.cell.styles.halign = 'right';
-          data.cell.styles.textColor = [5, 122, 85];
-        } else if (data.column.index === 5) {
-          data.cell.styles.halign = 'right';
-        }
-      }
-      if (data.section === 'body') {
-        const hasOpeningRow = statement.openingBalance !== 0;
-        const rowIndex = hasOpeningRow ? data.row.index - 1 : data.row.index;
-        if (rowIndex >= 0) {
-          const row = statement.ledgerRows[rowIndex];
-          if (data.column.index === 3 && row?.debit > 0) {
-            data.cell.styles.textColor = [190, 18, 60];
-            data.cell.styles.fontStyle = 'bold';
-          }
-          if (data.column.index === 4 && row?.credit > 0) {
-            data.cell.styles.textColor = [5, 122, 85];
-            data.cell.styles.fontStyle = 'bold';
-          }
-          if (data.column.index === 3 && (!row || row.debit === 0)) {
-            data.cell.styles.textColor = [203, 213, 225];
-          }
-          if (data.column.index === 4 && (!row || row.credit === 0)) {
-            data.cell.styles.textColor = [203, 213, 225];
-          }
-        }
-      }
-    }
-  });
+  // Filter Trips occurring in the selected month & year
+  const tripsList = Object.entries(tripsRaw || {})
+    .map(([id, trip]) => {
+      const rawItems = trip?.items && typeof trip.items === 'object' ? trip.items : {};
+      const linkedItems = Object.entries(rawItems).map(([itemKey, item]) => {
+        const live = item.sourceTxId ? mainTxById[item.sourceTxId] : null;
+        return {
+          itemKey,
+          amount: Number(live?.amount ?? item.amount ?? 0),
+          type: live?.type || item.type || 'debit',
+          date: live?.date || item.date || '',
+          time: live?.time || item.time || '',
+          category: live?.category || item.category || 'General',
+          bank_id: live?.bank_id || item.bank_id || 'indian_bank',
+          payment_method: live?.payment_method || item.payment_method || 'Bank',
+          originalPurpose: live?.purpose || item.originalPurpose || 'Transaction',
+          customTitle: (item.customTitle || '').trim() || live?.purpose || item.originalPurpose || 'Transaction',
+          customNote: item.customNote ?? live?.description ?? ''
+        };
+      });
 
-  // 5. Category Breakdown & Period Statistics Footer Block
-  let finalY = (doc.lastAutoTable?.finalY || 140) + 10;
-  if (statement.categoryBreakdown.length > 0 || statement.ledgerRows.length > 0) {
-    if (finalY > pageHeight - 58) {
-      doc.addPage();
-      finalY = 20;
-    }
+      const startDt = trip.startDate ? parseTxDate(trip.startDate) : null;
+      const endDt = trip.endDate ? parseTxDate(trip.endDate) : startDt;
+      const overlapsMonth =
+        startDt && endDt && startDt <= periodEndObj && endDt >= periodStartObj;
+      const hasItemInMonth = linkedItems.some((it) => {
+        if (!it.date) return false;
+        const d = parseTxDate(it.date);
+        return d.getFullYear() === year && d.getMonth() === monthIndex;
+      });
 
-    const splitW = (contentWidth - 8) / 2;
+      if (!overlapsMonth && !hasItemInMonth) return null;
 
-    // Left mini-table: Top Spending Categories
-    if (statement.categoryBreakdown.length > 0) {
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8);
-      doc.setTextColor(15, 23, 42);
-      doc.text('EXPENSE BREAKDOWN BY CATEGORY', marginX, finalY);
+      // Also respect bank filter if a single bank is selected
+      const scopedItems =
+        selectedBank === 'ALL'
+          ? linkedItems
+          : linkedItems.filter((it) => (it.bank_id || 'indian_bank') === selectedBank);
 
-      doc.autoTable({
-        head: [['Category', 'Txns', 'Amount', 'Share']],
-        body: statement.categoryBreakdown.slice(0, 6).map((c) => [
-          c.category,
-          String(c.count),
-          formatInrPdf(c.amount),
-          `${c.sharePct}%`
-        ]),
-        startY: finalY + 2.5,
-        margin: { left: marginX, right: pageWidth - marginX - splitW },
-        tableWidth: splitW,
-        theme: 'plain',
-        styles: {
-          fontSize: 7.8,
-          cellPadding: 2.2,
-          textColor: [30, 41, 59],
-          lineColor: [226, 232, 240],
-          lineWidth: { bottom: 0.15, top: 0, left: 0, right: 0 }
-        },
-        headStyles: {
-          fillColor: [241, 245, 249],
-          textColor: [71, 85, 105],
-          fontStyle: 'bold',
-          fontSize: 7.4
-        },
-        columnStyles: {
-          1: { halign: 'center', cellWidth: 12 },
-          2: { halign: 'right', fontStyle: 'bold', cellWidth: 24 },
-          3: { halign: 'right', cellWidth: 14, textColor: [100, 116, 139] }
-        }
+      return {
+        id,
+        ...trip,
+        linkedItems: scopedItems
+      };
+    })
+    .filter(Boolean);
+
+  // Collect Bill Calculator itemized breakdowns in this month (from bill_breakdowns + attached tx snapshots)
+  const billsById = new Map();
+  Object.entries(billsRaw || {}).forEach(([id, bill]) => {
+    if (!bill) return;
+    const bDate = bill.date ? parseTxDate(bill.date) : null;
+    if (bDate && bDate.getFullYear() === year && bDate.getMonth() === monthIndex) {
+      billsById.set(id, {
+        id,
+        heading: bill.heading || 'Itemized Bill',
+        date: bill.date || startDateIndian,
+        note: bill.note || '',
+        items: Array.isArray(bill.items) ? bill.items : [],
+        grandTotal: Number(bill.grandTotal || 0)
       });
     }
+  });
 
-    // Right mini-table: Pre-calculated Financial Metrics
-    const rightColX = marginX + splitW + 8;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.setTextColor(15, 23, 42);
-    doc.text('KEY STATEMENT METRICS', rightColX, finalY);
+  // Also include any bill_items attached to transactions in this month that weren't in billsRaw
+  (historyData || []).forEach((tx) => {
+    if (!tx?.date || !Array.isArray(tx.bill_items) || tx.bill_items.length === 0) return;
+    if (!matchesBankAccount(tx, selectedBank)) return;
+    const d = parseTxDate(tx.date);
+    if (d.getFullYear() !== year || d.getMonth() !== monthIndex) return;
+    const key = tx.bill_breakdown_id || `tx_${tx.id}`;
+    if (!billsById.has(key)) {
+      billsById.set(key, {
+        id: key,
+        heading: tx.bill_breakdown_title || tx.purpose || 'Itemized Bill',
+        date: tx.date,
+        note: tx.description || '',
+        items: tx.bill_items,
+        grandTotal: Number(tx.bill_total ?? tx.amount ?? 0)
+      });
+    }
+  });
 
-    doc.autoTable({
-      head: [['Metric', 'Value']],
-      body: [
-        ['Total Entries', `${statement.ledgerRows.length} transactions`],
-        ['Average Expense', formatInrPdf(statement.averageDebit)],
-        ['Largest Debit', formatInrPdf(statement.largestDebit)],
-        ['Largest Credit', formatInrPdf(statement.largestCredit)],
-        ['Savings Rate', `${statement.savingsRate}%`]
-      ],
-      startY: finalY + 2.5,
-      margin: { left: rightColX, right: marginX },
-      tableWidth: splitW,
-      theme: 'plain',
-      styles: {
-        fontSize: 7.8,
-        cellPadding: 2.2,
-        textColor: [30, 41, 59],
-        lineColor: [226, 232, 240],
-        lineWidth: { bottom: 0.15, top: 0, left: 0, right: 0 }
-      },
-      headStyles: {
-        fillColor: [241, 245, 249],
-        textColor: [71, 85, 105],
-        fontStyle: 'bold',
-        fontSize: 7.4
-      },
-      columnStyles: {
-        0: { textColor: [71, 85, 105] },
-        1: { halign: 'right', fontStyle: 'bold', textColor: [15, 23, 42] }
-      }
-    });
-  }
+  const billsList = Array.from(billsById.values());
+  const bankSlug = statement.selectedBankObj
+    ? `${statement.selectedBankObj.shortName.replace(/\s+/g, '_')}_`
+    : 'All_Banks_';
+  const monthSlug = `${FULL_MONTHS[monthIndex]}_${year}`;
 
-  // 6. Clean Page Footers across all pages
-  const totalPages = doc.internal.getNumberOfPages();
-  for (let p = 1; p <= totalPages; p += 1) {
-    doc.setPage(p);
-    doc.setDrawColor(226, 232, 240);
-    doc.setLineWidth(0.25);
-    doc.line(marginX, pageHeight - 13, pageWidth - marginX, pageHeight - 13);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(148, 163, 184);
-    doc.text(
-      `CrownLedger · ${statement.bankDisplayName} · Computer-generated statement (no signature required)`,
-      marginX,
-      pageHeight - 8
-    );
-    doc.text(`Page ${p} of ${totalPages}`, pageWidth - marginX, pageHeight - 8, { align: 'right' });
-  }
-
-  doc.save(`CrownLedger_${fileSlug}.pdf`);
+  renderCleanGridReportPDF({
+    statement,
+    userProfile,
+    reportTitle: 'Complete Monthly Financial Record (Transactions, Trips & Bills)',
+    periodLabel,
+    startDateIndian,
+    endDateIndian,
+    selectedTypeLabel: 'All Types',
+    tripsForPeriod: tripsList,
+    billsForPeriod: billsList,
+    fileName: `CrownLedger_Monthly_Report_${bankSlug}${monthSlug}.pdf`
+  });
 };
 
 export const exportStatementExcel = async ({
